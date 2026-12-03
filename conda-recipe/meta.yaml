@@ -1,0 +1,47 @@
+# Paquet conda de l'extension (D-C1). Construit par conda-build, sans pip hors de la recette.
+# La version doit rester égale à package.json (vérifiée par tests/test_conda_only.py).
+{% set name = "jupyterlab_vertica_explorer" %}
+{% set version = "0.6.1" %}
+
+package:
+  name: {{ name }}
+  version: {{ version }}
+
+source:
+  path: ..
+
+build:
+  number: 0
+  noarch: python
+  # Le frontend compilé local (s'il existe) est effacé : hatch-jupyter-builder le réutiliserait sinon
+  # (skip-if-exists) et le paquet embarquerait un frontend périmé.
+  script: |
+    rm -rf jupyterlab_vertica_explorer/labextension jupyterlab_vertica_explorer/_version.py
+    {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
+  entry_points: []
+
+requirements:
+  host:
+    - python >=3.12
+    - pip
+    - hatchling
+    - hatch-nodejs-version
+    - hatch-jupyter-builder
+    - nodejs >=22.12
+    - jupyterlab >=4.2,<5
+  run:
+    - python >=3.12
+    - jupyter_server >=2.13,<3
+    - vertica-python >=1.3
+    - jupyterlab >=4.2,<5
+
+test:
+  imports:
+    - jupyterlab_vertica_explorer
+  commands:
+    - jupyter server extension list
+    - jupyter labextension list
+
+about:
+  summary: Panneau JupyterLab pour explorer une base Vertica
+  description: Explorateur Vertica pour JupyterLab (schémas, tables, aperçu, statistiques, éditeur SQL).

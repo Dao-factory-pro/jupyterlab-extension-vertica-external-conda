@@ -1,0 +1,1093 @@
+/* Survol des éléments cliquables : teinte translucide de la couleur d'accent, lisible en clair et en sombre (lot 10) */
+:root {
+  --vexp-hover-bg: color-mix(in srgb, var(--jp-brand-color1) 14%, transparent);
+}
+
+/* Uniquement les variables CSS de JupyterLab (RT-13). */
+.jp-VerticaExplorer-panel {
+  min-width: 220px;
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  font-family: var(--jp-ui-font-family);
+  font-size: var(--jp-ui-font-size1);
+  overflow: hidden;
+}
+
+.jp-VerticaExplorer-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.jp-VerticaExplorer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 4px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+.jp-VerticaExplorer-title {
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-toolbar {
+  display: flex;
+  gap: 2px;
+}
+
+/*
+ * Boutons reconnaissables sans survol : bordure fine et fond du theme (lot 10, EXG-L10-01).
+ * `button.jp-mod-styled` (JupyterLab) impose « border: none » : sélection plus précise pour le surclasser.
+ */
+.jp-VerticaExplorer-btn,
+button.jp-mod-styled.jp-VerticaExplorer-btn {
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 3px;
+  white-space: nowrap;
+  padding: 2px 6px;
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-btn:disabled {
+  background: transparent;
+  opacity: 0.4;
+  cursor: default;
+}
+
+.jp-VerticaExplorer-btn:focus-visible {
+  outline: 1px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
+.jp-VerticaExplorer-btn:hover:not(:disabled) {
+  background: var(--vexp-hover-bg);
+  border-color: var(--jp-brand-color1);
+}
+
+/* Boutons d'icone de l'en-tete : fond neutre, bordure au survol seulement */
+.jp-VerticaExplorer-toolbar .jp-VerticaExplorer-btn:not(:hover) {
+  background: transparent;
+  border-color: transparent;
+}
+
+.jp-VerticaExplorer-section {
+  padding: 6px 8px 0;
+}
+
+.jp-VerticaExplorer-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jp-VerticaExplorer-fieldLabel {
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-select,
+.jp-VerticaExplorer-search {
+  width: 100%;
+  box-sizing: border-box;
+  background: var(--jp-input-background);
+  color: var(--jp-ui-font-color1);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 2px;
+  padding: 3px 6px;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-empty,
+.jp-VerticaExplorer-status {
+  padding: 6px 12px;
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-error {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--jp-error-color1);
+  background: var(--jp-error-color3);
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-VerticaExplorer-actions {
+  display: flex;
+  flex-wrap: wrap; /* P-11 : les boutons passent à la ligne dans un panneau étroit */
+  gap: 6px;
+}
+
+.jp-vertica-explorer-spinner {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid var(--jp-border-color2);
+  border-top-color: var(--jp-brand-color1);
+  border-radius: 50%;
+  animation: jp-vertica-explorer-spin 0.8s linear infinite;
+}
+
+@keyframes jp-vertica-explorer-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.jp-VerticaExplorer-global {
+  margin-top: 6px;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  border-radius: 2px;
+}
+
+.jp-VerticaExplorer-globalTitle {
+  padding: 2px 8px;
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+  background: var(--jp-layout-color2);
+}
+
+.jp-VerticaExplorer-results {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.jp-VerticaExplorer-result {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 3px 20px 3px 8px;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  border: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-result:hover {
+  background: var(--vexp-hover-bg);
+}
+
+.jp-VerticaExplorer-tree {
+  flex: 1 1 auto;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.jp-VerticaExplorer-item {
+  list-style: none;
+}
+
+.jp-VerticaExplorer-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--jp-private-menu-item-height, 24px);
+  padding-right: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-row.jp-mod-selected {
+  background: var(--jp-brand-color1);
+  color: var(--jp-ui-inverse-font-color1);
+}
+
+.jp-VerticaExplorer-row:focus-visible {
+  outline: 1px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
+.jp-VerticaExplorer-row:hover:not(.jp-mod-selected) {
+  background: var(--vexp-hover-bg);
+  box-shadow: inset 2px 0 0 var(--jp-brand-color1); /* liseré d'accent au survol (EXG-L10-03) */
+}
+
+.jp-VerticaExplorer-caret {
+  display: inline-flex;
+  width: 16px;
+  justify-content: center;
+}
+
+.jp-VerticaExplorer-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jp-VerticaExplorer-secondary {
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-row.jp-mod-selected .jp-VerticaExplorer-secondary {
+  color: var(--jp-ui-inverse-font-color2);
+}
+
+.jp-VerticaExplorer-select:focus-visible,
+.jp-VerticaExplorer-search:focus-visible,
+.jp-VerticaExplorer-result:focus-visible {
+  outline: 1px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
+/* Boite de dialogue « Generer un SELECT » */
+.jp-VerticaExplorer-selectDialog .jp-Dialog-content {
+  min-width: 420px;
+  max-width: 90vw;
+}
+
+.jp-VerticaExplorer-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 380px;
+}
+
+.jp-VerticaExplorer-dialogHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jp-VerticaExplorer-columnList {
+  margin: 0;
+  padding: 0;
+  max-height: 280px;
+  overflow-y: auto;
+  list-style: none;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  border-radius: 2px;
+}
+
+.jp-VerticaExplorer-columnItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-columnItem:hover {
+  background: var(--vexp-hover-bg);
+}
+
+.jp-VerticaExplorer-limitRow {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.jp-VerticaExplorer-checkRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
+.jp-VerticaExplorer-fieldError {
+  color: var(--jp-error-color1);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-dialogFooter {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Onglet d'apercu (lot 6) */
+.jp-VerticaExplorer-previewWidget {
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  font-family: var(--jp-ui-font-family);
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-preview {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.jp-VerticaExplorer-previewBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+.jp-VerticaExplorer-previewControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-VerticaExplorer-rowsInput {
+  width: 80px;
+}
+
+.jp-VerticaExplorer-previewBody {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.jp-VerticaExplorer-grid {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.jp-VerticaExplorer-gridInner {
+  position: relative;
+}
+
+.jp-VerticaExplorer-gridHeader {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--jp-layout-color2);
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.jp-VerticaExplorer-headCell {
+  position: absolute;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+  border-right: var(--jp-border-width) solid var(--jp-border-color2);
+  white-space: nowrap;
+}
+
+.jp-VerticaExplorer-headName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+
+.jp-VerticaExplorer-cell {
+  position: absolute;
+  box-sizing: border-box;
+  padding: 0 8px;
+  overflow: hidden;
+  line-height: 24px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-right: var(--jp-border-width) solid var(--jp-border-color3);
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color3);
+}
+
+.jp-VerticaExplorer-cell.jp-mod-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-VerticaExplorer-null {
+  color: var(--jp-ui-font-color3);
+  font-style: italic;
+}
+
+/* Statistiques (lot 7) */
+.jp-VerticaExplorer-sampleInput {
+  width: 110px;
+}
+
+.jp-VerticaExplorer-banner {
+  margin: 0;
+  padding: 6px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+  background: var(--jp-warn-color3);
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-VerticaExplorer-statsBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.jp-VerticaExplorer-statsTable {
+  border-collapse: collapse;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-statsTable th,
+.jp-VerticaExplorer-statsTable td {
+  padding: 3px 10px;
+  max-width: 260px;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color3);
+}
+
+.jp-VerticaExplorer-statsTable thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--jp-layout-color2);
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.jp-VerticaExplorer-statsTable .jp-mod-number {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-VerticaExplorer-contextRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.jp-VerticaExplorer-contextRow .jp-VerticaExplorer-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* Mise en evidence des statistiques (EXG-L7-12) : variables de theme uniquement. */
+.jp-VerticaExplorer-statsTable td.jp-mod-null-none,
+.jp-VerticaExplorer-swatch.jp-mod-null-none {
+  color: var(--jp-success-color1);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-low,
+.jp-VerticaExplorer-swatch.jp-mod-null-low {
+  color: var(--jp-info-color1);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-warn,
+.jp-VerticaExplorer-swatch.jp-mod-null-warn {
+  color: var(--jp-ui-font-color0);
+  font-weight: 600;
+  background: var(--jp-warn-color3);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-all,
+.jp-VerticaExplorer-swatch.jp-mod-null-all {
+  color: var(--jp-ui-font-color0);
+  font-weight: 600;
+  background: var(--jp-error-color3);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-bar {
+  background-image: linear-gradient(
+    to right,
+    var(--jp-warn-color2) var(--vexp-rate),
+    transparent var(--vexp-rate)
+  );
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-all.jp-mod-bar {
+  background-image: linear-gradient(
+    to right,
+    var(--jp-error-color2) var(--vexp-rate),
+    transparent var(--vexp-rate)
+  );
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-unique,
+.jp-VerticaExplorer-swatch.jp-mod-unique {
+  color: var(--jp-ui-font-color0);
+  font-weight: 600;
+  background: var(--jp-brand-color4);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-constant,
+.jp-VerticaExplorer-swatch.jp-mod-constant {
+  color: var(--jp-ui-font-color0);
+  background: var(--jp-warn-color3);
+}
+
+.jp-VerticaExplorer-statsTable tr.jp-mod-allNull th {
+  background: var(--jp-error-color3);
+}
+
+.jp-VerticaExplorer-colName {
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.jp-VerticaExplorer-badge {
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: var(--jp-ui-font-size0);
+  font-weight: 400;
+  color: var(--jp-ui-font-color0);
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.jp-VerticaExplorer-badge.jp-mod-key {
+  background: var(--jp-brand-color4);
+  border-color: var(--jp-brand-color2);
+}
+
+.jp-VerticaExplorer-badge.jp-mod-warn {
+  background: var(--jp-warn-color3);
+  border-color: var(--jp-warn-color1);
+}
+
+.jp-VerticaExplorer-badge.jp-mod-error {
+  background: var(--jp-error-color3);
+  border-color: var(--jp-error-color1);
+}
+
+.jp-VerticaExplorer-typeChip {
+  padding: 0 6px;
+  border-radius: 3px;
+  border-left: 3px solid var(--jp-border-color1);
+  background: var(--jp-layout-color2);
+}
+
+.jp-VerticaExplorer-typeChip.jp-mod-numeric {
+  border-left-color: var(--jp-brand-color1);
+}
+
+.jp-VerticaExplorer-typeChip.jp-mod-text {
+  border-left-color: var(--jp-success-color1);
+}
+
+.jp-VerticaExplorer-typeChip.jp-mod-datetime {
+  border-left-color: var(--jp-warn-color1);
+}
+
+.jp-VerticaExplorer-typeChip.jp-mod-boolean {
+  border-left-color: var(--jp-info-color1);
+}
+
+.jp-VerticaExplorer-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 4px 12px;
+  font-size: var(--jp-ui-font-size0);
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+.jp-VerticaExplorer-swatch {
+  padding: 0 6px;
+  border-radius: 3px;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+/* Fiche de l'objet dans l'apercu (EXG-L6-11) */
+.jp-VerticaExplorer-infoCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 4px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-infoItem {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.jp-VerticaExplorer-infoLabel {
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-infoValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.jp-VerticaExplorer-kindChip {
+  padding: 0 8px;
+  border-radius: 8px;
+  font-weight: 600;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  background: var(--jp-layout-color2);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-table {
+  background: var(--jp-brand-color4);
+  border-color: var(--jp-brand-color2);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-temp {
+  background: var(--jp-warn-color3);
+  border-color: var(--jp-warn-color1);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-view {
+  background: var(--jp-info-color3);
+  border-color: var(--jp-info-color1);
+}
+
+/* Onglet d'objet : bascule apercu / statistiques */
+.jp-VerticaExplorer-objectTab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.jp-VerticaExplorer-tabPane {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.jp-VerticaExplorer-tabPane[hidden] {
+  display: none;
+}
+
+.jp-VerticaExplorer-switch {
+  display: inline-flex;
+  flex: 0 0 auto; /* jamais ecrase par un tableau tres haut (P-03) */
+  align-self: flex-start;
+  margin: 6px 12px;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.jp-VerticaExplorer-switchBtn {
+  padding: 2px 14px;
+  border: none;
+  background: var(--jp-layout-color1);
+  color: var(--jp-ui-font-color1);
+  font-size: var(--jp-ui-font-size1);
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-switchBtn + .jp-VerticaExplorer-switchBtn {
+  border-left: var(--jp-border-width) solid var(--jp-border-color1);
+}
+
+.jp-VerticaExplorer-switchBtn.jp-mod-active {
+  background: var(--jp-brand-color1);
+  color: var(--jp-ui-inverse-font-color1);
+}
+
+.jp-VerticaExplorer-switchBtn:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jp-VerticaExplorer-switchBtn:hover:not(.jp-mod-active) {
+  background: var(--vexp-hover-bg);
+}
+
+/* Editeur SQL (lot 8) */
+.jp-VerticaExplorer-sqlTab {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.jp-VerticaExplorer-sqlEditor {
+  flex: 0 0 auto;
+  height: 38%;
+  min-height: 120px;
+  overflow: auto;
+  resize: vertical;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color1);
+  background: var(--jp-cell-editor-background);
+}
+
+.jp-VerticaExplorer-sqlEditor .cm-editor {
+  min-height: 100%;
+}
+
+.jp-VerticaExplorer-sqlResult {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.jp-VerticaExplorer-sqlPreview {
+  max-height: 240px;
+  overflow: auto;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  background: var(--jp-layout-color2);
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+/* Bouton « Executer » de l'editeur SQL mis en evidence (couleur d'accent du theme, clair et sombre) */
+button.jp-VerticaExplorer-runBtn.jp-mod-styled {
+  background: var(--jp-brand-color1);
+  color: var(--jp-ui-inverse-font-color1);
+  border: var(--jp-border-width) solid var(--jp-brand-color1);
+  font-weight: 600;
+}
+
+button.jp-VerticaExplorer-runBtn.jp-mod-styled:disabled {
+  background: var(--jp-layout-color3);
+  border-color: var(--jp-border-color2);
+  color: var(--jp-ui-font-color3);
+}
+
+button.jp-VerticaExplorer-runBtn.jp-mod-styled:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: 2px;
+}
+
+button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
+  background: var(--jp-brand-color0);
+  border-color: var(--jp-brand-color0);
+}
+
+/* Schema auquel le filtre est limite (EXG-L3-11) */
+.jp-VerticaExplorer-schemaAll {
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-schemaChip {
+  padding: 0 6px;
+  border-radius: 8px;
+  font-weight: 600;
+  color: var(--jp-ui-font-color0);
+  background: var(--jp-brand-color4);
+  border: var(--jp-border-width) solid var(--jp-brand-color2);
+}
+
+.jp-VerticaExplorer-chipRemove {
+  margin-left: 2px;
+  padding: 0 4px;
+  border: none;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-chipRemove:hover {
+  border-radius: 3px;
+  background: var(--jp-layout-color1);
+  color: var(--jp-error-color1);
+}
+
+.jp-VerticaExplorer-chipRemove:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: 1px;
+}
+
+/* Lignes suivantes de l'apercu (EXG-L6-13) */
+.jp-VerticaExplorer-previewFooter {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 4px 12px;
+  border-top: var(--jp-border-width) solid var(--jp-border-color2);
+  font-size: var(--jp-ui-font-size1);
+}
+
+/* Bouton d'aide « ? » (EXG-L0-11) */
+.jp-VerticaExplorer-helpBtn {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 50%;
+  font-size: var(--jp-ui-font-size0);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color2);
+}
+
+.jp-VerticaExplorer-helpBtn:hover {
+  background: var(--jp-brand-color4);
+  border-color: var(--jp-brand-color2);
+}
+
+.jp-VerticaExplorer-helpBtn:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: 1px;
+}
+
+.jp-VerticaExplorer-helpList {
+  margin: 0;
+  padding-left: 18px;
+  max-width: 520px;
+  line-height: 1.5;
+}
+
+.jp-VerticaExplorer-helpList li + li {
+  margin-top: 6px;
+}
+
+/* Historique des requetes SQL (EXG-L9-06) */
+.jp-VerticaExplorer-history {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 40%;
+  padding: 6px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color1);
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-historyBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.jp-VerticaExplorer-historyBar .jp-VerticaExplorer-search {
+  flex: 1 1 160px;
+  min-width: 120px;
+}
+
+.jp-VerticaExplorer-historyList {
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.jp-VerticaExplorer-historyItem {
+  position: relative;
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  align-items: baseline;
+  padding: 3px 20px 3px 4px;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  text-align: left;
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-historyItem:hover {
+  background: var(--vexp-hover-bg);
+}
+
+.jp-VerticaExplorer-historyItem:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jp-VerticaExplorer-historySql {
+  flex: 1 1 auto;
+  overflow: hidden;
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Indicateur « › » des listes cliquables (EXG-L10-03) : discret, s'accentue au survol */
+.jp-VerticaExplorer-result::after,
+.jp-VerticaExplorer-historyItem::after {
+  content: '\203A';
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  color: var(--jp-ui-font-color2);
+  opacity: 0.5;
+  transform: translateY(-50%);
+}
+
+.jp-VerticaExplorer-result:hover::after,
+.jp-VerticaExplorer-historyItem:hover::after {
+  color: var(--jp-brand-color1);
+  opacity: 1;
+}
+
+/* Filtres et tris des colonnes (lot 11) */
+.jp-VerticaExplorer-gridWrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.jp-VerticaExplorer-gridHost {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.jp-VerticaExplorer-filterBar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 3px 12px;
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-sortBtn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--jp-ui-font-color0);
+  cursor: pointer;
+  text-align: left;
+}
+
+.jp-VerticaExplorer-sortBtn:hover .jp-VerticaExplorer-headName {
+  text-decoration: underline;
+}
+
+.jp-VerticaExplorer-sortBtn:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: 1px;
+}
+
+.jp-VerticaExplorer-sortMark {
+  flex: 0 0 auto;
+  color: var(--jp-brand-color1);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-colFilter {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0 6px;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: 3px;
+  background: var(--jp-input-background);
+  color: var(--jp-ui-font-color0);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-colFilter:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -1px;
+}
+
+.jp-VerticaExplorer-statsTable thead .jp-VerticaExplorer-filterRow th {
+  top: 28px;
+  padding-top: 0;
+}
+
+.jp-VerticaExplorer-filterBar button.jp-VerticaExplorer-btn {
+  height: 22px;
+  padding: 0 8px;
+  line-height: 20px;
+}
+
+.jp-VerticaExplorer-statsTable .jp-mod-number .jp-VerticaExplorer-sortBtn {
+  margin-left: auto;
+}
+
+/* Etat du catalogue, sous la connexion (P-12, P-20). Couleurs : variables de theme uniquement. */
+.jp-VerticaExplorer-catalog {
+  margin: 2px 8px 6px;
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-catalog-busy::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--jp-brand-color1);
+}
+
+.jp-VerticaExplorer-catalog-error {
+  color: var(--jp-error-color1);
+}
+
+/* Aides (P-16) : l'essentiel en tête, puis des sections repliables. Couleurs : thème uniquement. */
+.jp-VerticaExplorer-help {
+  max-width: 560px;
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-VerticaExplorer-helpEssentials {
+  margin: 0 0 12px;
+  padding: 8px 12px 8px 14px;
+  list-style: none;
+  border-left: 3px solid var(--jp-brand-color1);
+  background: var(--jp-layout-color2);
+  border-radius: 4px;
+}
+
+.jp-VerticaExplorer-helpEssentials li {
+  margin: 4px 0;
+  font-weight: 600;
+}
+
+.jp-VerticaExplorer-helpSection {
+  margin: 6px 0;
+}
+
+.jp-VerticaExplorer-helpSection summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 4px 0;
+}
+
+.jp-VerticaExplorer-helpSection ul {
+  margin: 4px 0 4px 18px;
+  padding: 0;
+}
+
+.jp-VerticaExplorer-helpSection li {
+  margin: 4px 0;
+}
+
+/* Bouton « Estimer le nombre de lignes » de la fiche de l'objet (P-15). */
+.jp-VerticaExplorer-estimateButton {
+  margin-left: 8px;
+  padding: 2px 8px;
+  font-size: var(--jp-ui-font-size1);
+  cursor: pointer;
+}
+.jp-VerticaExplorer-estimateButton:disabled {
+  cursor: progress;
+}

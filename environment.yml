@@ -1,0 +1,23 @@
+# Environnement conda unique et global.
+# Chaque dépendance indique le groupe de fonctionnalités qui l'utilise.
+# Les canaux sont déjà configurés dans l'environnement de l'entreprise : ne rien ajouter ici.
+name: jupyterlab-vertica-explorer
+dependencies:
+  - python >=3.12                # socle
+  - jupyterlab >=4.2,<5          # socle : application hôte
+  - jupyter_server >=2.10        # socle : extension serveur (nom conda : underscore)
+  - nodejs >=22.12               # socle : build frontend (jlpm) ; les outils de build exigent ^20.19 || >=22.12
+  - hatchling                    # socle : build Python
+  - hatch-jupyter-builder        # socle : build de l'extension
+  - hatch-nodejs-version         # socle
+  - vertica-python               # lots 1 à 8 : pilote Vertica (connexions lues dans le fichier au format VerticaPy)
+  - pytest                       # tests backend
+  - pytest-jupyter               # tests backend : serveur Jupyter de test
+  - pytest-asyncio               # tests backend
+  - ruff                         # qualité Python
+  - mypy                         # qualité Python
+  - pre-commit                   # qualité
+  - conda-build                  # build : paquet conda de l'extension (conda-recipe/)
+  - conda                        # build : requis par conda-build (la recette appelle conda)
+  - pykerberos                   # lot 14 : authentification Kerberos (module `kerberos`)
+  - krb5                         # lot 14 : kinit / klist

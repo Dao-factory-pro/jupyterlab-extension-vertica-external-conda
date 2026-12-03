@@ -1,0 +1,110 @@
+{
+  "jupyter.lab.shortcuts": [],
+  "title": "Vertica Explorer",
+  "description": "Paramètres de l'explorateur Vertica.",
+  "type": "object",
+  "properties": {
+    "defaultConnection": {
+      "type": "string",
+      "title": "Connexion par défaut",
+      "description": "Nom de la connexion VerticaPy proposée au démarrage (vide : aucune).",
+      "default": ""
+    },
+    "hideSystemSchemas": {
+      "type": "boolean",
+      "title": "Masquer les schémas système",
+      "description": "Masque v_catalog, v_monitor, v_internal, etc.",
+      "default": true
+    },
+    "pageSize": {
+      "type": "integer",
+      "title": "Taille de page de l'arbre",
+      "minimum": 1,
+      "default": 200
+    },
+    "doubleClickAction": {
+      "type": "string",
+      "title": "Action du double-clic",
+      "oneOf": [
+        { "const": "preview", "title": "Ouvrir l'aperçu (tables et vues)" },
+        { "const": "insert", "title": "Insérer dans la cellule" },
+        { "const": "copy", "title": "Copier dans le presse-papiers" }
+      ],
+      "default": "preview"
+    },
+    "selectDefaultLimit": {
+      "type": "integer",
+      "title": "LIMIT du SELECT généré",
+      "minimum": 1,
+      "default": 100
+    },
+    "selectInsertTemplate": {
+      "type": "string",
+      "title": "Gabarit d'insertion du SELECT",
+      "description": "« raw » insère le SQL brut ; sinon un gabarit contenant {sql} (la suite \\n est lue comme un saut de ligne). Exemple : %%sql\\n{sql}",
+      "pattern": "^(raw|[\\s\\S]*\\{sql\\}[\\s\\S]*)$",
+      "default": "raw"
+    },
+    "previewDefaultRows": {
+      "type": "integer",
+      "title": "Lignes de l'aperçu",
+      "minimum": 1,
+      "default": 100
+    },
+    "previewMaxRows": {
+      "type": "integer",
+      "title": "Plafond de lignes de l'aperçu",
+      "minimum": 1,
+      "default": 1000
+    },
+    "queryTimeoutSeconds": {
+      "type": "integer",
+      "title": "Timeout des requêtes de données (s)",
+      "minimum": 1,
+      "default": 1800
+    },
+    "language": {
+      "type": "string",
+      "title": "Langue de l'interface / Interface language",
+      "description": "auto : langue de JupyterLab (français ou anglais). / auto: JupyterLab language (French or English).",
+      "oneOf": [
+        { "const": "auto", "title": "Auto" },
+        { "const": "fr", "title": "Français" },
+        { "const": "en", "title": "English" }
+      ],
+      "default": "auto"
+    },
+    "sqlDefaultRows": {
+      "type": "integer",
+      "title": "Lignes affichées par l'éditeur SQL",
+      "minimum": 1,
+      "default": 1000
+    },
+    "sqlMaxRows": {
+      "type": "integer",
+      "title": "Plafond de lignes de l'éditeur SQL",
+      "description": "Le serveur applique aussi son propre plafond (VEXP_SQL_MAX_ROWS).",
+      "minimum": 1,
+      "default": 10000
+    },
+    "statsTimeoutSeconds": {
+      "type": "integer",
+      "title": "Timeout des statistiques (s)",
+      "minimum": 1,
+      "default": 120
+    },
+    "statsSampleRows": {
+      "type": "integer",
+      "title": "Taille d'échantillon des statistiques",
+      "minimum": 1,
+      "default": 10000
+    },
+    "statsMaxSampleRows": {
+      "type": "integer",
+      "title": "Plafond de l'échantillon des statistiques",
+      "minimum": 1,
+      "default": 10000000
+    }
+  },
+  "additionalProperties": false
+}

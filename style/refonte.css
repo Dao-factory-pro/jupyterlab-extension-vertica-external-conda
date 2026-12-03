@@ -1,0 +1,599 @@
+/*
+ * Refonte graphique (proposition) : couche de styles chargée après base.css.
+ * Principes : densité (contrôles de 24 px, moins d'espace perdu), hiérarchie (bouton principal, boutons
+ * secondaires, icônes discrètes), teintes translucides de la couleur d'accent et des couleurs d'état
+ * (lisibles en clair comme en sombre, sans fond pastel imposé), tableaux plus lisibles.
+ * Uniquement des variables du thème JupyterLab (RT-13). Retirer ce fichier de index.css/index.js
+ * rétablit l'apparence précédente.
+ */
+:root {
+  --vexp-radius: 4px;
+  --vexp-control: 24px;
+  --vexp-tint-accent: color-mix(
+    in srgb,
+    var(--jp-brand-color1) 14%,
+    transparent
+  );
+  --vexp-tint-warn: color-mix(in srgb, var(--jp-warn-color1) 20%, transparent);
+  --vexp-tint-error: color-mix(
+    in srgb,
+    var(--jp-error-color1) 20%,
+    transparent
+  );
+  --vexp-tint-info: color-mix(in srgb, var(--jp-info-color1) 18%, transparent);
+  --vexp-tint-success: color-mix(
+    in srgb,
+    var(--jp-success-color1) 18%,
+    transparent
+  );
+  --vexp-zebra: color-mix(in srgb, var(--jp-ui-font-color1) 4%, transparent);
+}
+
+/* --- En-tête du panneau ------------------------------------------------- */
+.jp-VerticaExplorer-header {
+  padding: 6px 8px 6px 12px;
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-title {
+  color: var(--jp-ui-font-color2);
+  letter-spacing: 1.2px;
+}
+
+/* --- Boutons : compacts, trois niveaux ---------------------------------- */
+button.jp-mod-styled.jp-VerticaExplorer-btn {
+  height: var(--vexp-control);
+  padding: 0 10px;
+  border-radius: var(--vexp-radius);
+  line-height: calc(var(--vexp-control) - 2px);
+  letter-spacing: normal;
+  font-weight: 500;
+}
+
+button.jp-mod-styled.jp-VerticaExplorer-btn:hover:not(:disabled) {
+  background: var(--vexp-tint-accent);
+}
+
+/* niveau principal : « Exécuter » (accent plein) */
+button.jp-VerticaExplorer-runBtn.jp-mod-styled {
+  padding: 0 14px;
+  box-shadow: 0 1px 2px
+    color-mix(in srgb, var(--jp-brand-color1) 35%, transparent);
+}
+
+/* niveau discret : icônes de l'en-tête et aide « ? » */
+.jp-VerticaExplorer-toolbar .jp-VerticaExplorer-btn {
+  min-width: 26px;
+  height: 26px;
+  border-radius: var(--vexp-radius);
+}
+
+.jp-VerticaExplorer-helpBtn {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+}
+
+/* --- Barres d'outils des onglets --------------------------------------- */
+.jp-VerticaExplorer-previewBar {
+  gap: 6px 10px;
+  padding: 6px 12px;
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-previewInfo {
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-VerticaExplorer-previewControls {
+  gap: 6px;
+}
+
+.jp-VerticaExplorer-rowsInput {
+  height: var(--vexp-control);
+  box-sizing: border-box;
+}
+
+/* bascule Aperçu | Statistiques : segmentée, plus compacte */
+.jp-VerticaExplorer-switch {
+  margin: 8px 12px 2px;
+  border-radius: var(--vexp-radius);
+}
+
+.jp-VerticaExplorer-switchBtn {
+  padding: 0 14px;
+  height: var(--vexp-control);
+  line-height: calc(var(--vexp-control) - 2px);
+}
+
+/* --- Fiche de l'objet et pastilles -------------------------------------- */
+.jp-VerticaExplorer-infoCard {
+  gap: 4px 14px;
+  padding: 6px 12px;
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-infoLabel {
+  font-size: var(--jp-ui-font-size0);
+  letter-spacing: 0.3px;
+}
+
+.jp-VerticaExplorer-kindChip {
+  padding: 0 10px;
+  border-radius: 10px;
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-table {
+  background: var(--vexp-tint-accent);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-temp {
+  background: var(--vexp-tint-warn);
+}
+
+.jp-VerticaExplorer-kindChip.jp-mod-view {
+  background: var(--vexp-tint-info);
+}
+
+/* --- Tableaux : en-têtes, marges plus serrées des statistiques, colonne figée --- */
+.jp-VerticaExplorer-statsTable th,
+.jp-VerticaExplorer-statsTable td {
+  padding-right: 8px;
+  padding-left: 8px;
+}
+
+.jp-VerticaExplorer-gridHeader,
+.jp-VerticaExplorer-statsTable thead th {
+  background: var(--jp-layout-color2);
+}
+
+/* colonne « Colonne » figée au défilement horizontal */
+.jp-VerticaExplorer-statsTable thead th:first-child {
+  left: 0;
+  z-index: 3;
+}
+
+.jp-VerticaExplorer-statsTable tbody th[scope='row'] {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--jp-layout-color1);
+}
+
+/* en-tête des statistiques : deux lignes collantes de hauteur fixe (nom puis filtre) */
+.jp-VerticaExplorer-statsTable thead tr:first-child th {
+  box-sizing: border-box;
+  height: 30px;
+}
+
+/* stylelint-disable-next-line no-descending-specificity */
+.jp-VerticaExplorer-statsTable thead .jp-VerticaExplorer-filterRow th {
+  top: 30px;
+  height: 28px;
+  padding-top: 0;
+}
+
+/* --- Bandeaux, erreurs, légende : teintes lisibles en clair et en sombre - */
+.jp-VerticaExplorer-banner {
+  background: var(--vexp-tint-warn);
+}
+
+.jp-VerticaExplorer-error {
+  border-radius: 0 var(--vexp-radius) var(--vexp-radius) 0;
+  background: var(--vexp-tint-error);
+}
+
+.jp-VerticaExplorer-legend {
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-swatch {
+  border-radius: 10px;
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-warn,
+.jp-VerticaExplorer-swatch.jp-mod-null-warn,
+.jp-VerticaExplorer-statsTable td.jp-mod-constant,
+.jp-VerticaExplorer-swatch.jp-mod-constant {
+  background-color: var(--vexp-tint-warn);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-all,
+.jp-VerticaExplorer-swatch.jp-mod-null-all {
+  background-color: var(--vexp-tint-error);
+}
+
+/* stylelint-disable-next-line no-descending-specificity */
+.jp-VerticaExplorer-statsTable tr.jp-mod-allNull th {
+  background-color: var(--vexp-tint-error);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-unique,
+.jp-VerticaExplorer-swatch.jp-mod-unique {
+  background-color: var(--vexp-tint-accent);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-bar {
+  background-image: linear-gradient(
+    to right,
+    var(--vexp-tint-warn) var(--vexp-rate),
+    transparent var(--vexp-rate)
+  );
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-all.jp-mod-bar {
+  background-image: linear-gradient(
+    to right,
+    var(--vexp-tint-error) var(--vexp-rate),
+    transparent var(--vexp-rate)
+  );
+}
+
+.jp-VerticaExplorer-badge.jp-mod-key {
+  background: var(--vexp-tint-accent);
+}
+
+.jp-VerticaExplorer-badge.jp-mod-warn {
+  background: var(--vexp-tint-warn);
+}
+
+.jp-VerticaExplorer-badge.jp-mod-error {
+  background: var(--vexp-tint-error);
+}
+
+/* --- Tableaux ---------------------------------------------------------- */
+.jp-VerticaExplorer-cell {
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.jp-VerticaExplorer-cell.jp-mod-odd {
+  background: var(--vexp-zebra);
+}
+
+.jp-VerticaExplorer-statsTable tbody tr:nth-child(even) td {
+  background-color: var(--vexp-zebra);
+}
+
+.jp-VerticaExplorer-statsTable tbody tr:nth-child(even) th[scope='row'] {
+  background:
+    linear-gradient(var(--vexp-zebra), var(--vexp-zebra)),
+    var(--jp-layout-color1);
+}
+
+/* filtres de colonne : discrets au repos, accent au focus */
+.jp-VerticaExplorer-colFilter {
+  border-color: transparent;
+  border-radius: var(--vexp-radius);
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-colFilter:hover {
+  border-color: var(--jp-border-color1);
+}
+
+.jp-VerticaExplorer-colFilter:focus {
+  border-color: var(--jp-brand-color1);
+}
+
+.jp-VerticaExplorer-filterBar {
+  background: var(--vexp-tint-accent);
+}
+
+/* --- Arbre ------------------------------------------------------------- */
+.jp-VerticaExplorer-row {
+  border-radius: 0;
+}
+
+.jp-VerticaExplorer-secondary {
+  color: var(--jp-ui-font-color2);
+}
+
+/* --- Historique SQL ---------------------------------------------------- */
+.jp-VerticaExplorer-history {
+  margin: 6px 12px;
+  padding: 8px 10px;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  border-radius: var(--vexp-radius);
+  background: var(--jp-layout-color1);
+}
+
+.jp-VerticaExplorer-historyList {
+  max-height: 180px;
+}
+
+.jp-VerticaExplorer-historyItem {
+  border-radius: var(--vexp-radius);
+}
+
+/* --- Éditeur SQL ------------------------------------------------------- */
+.jp-VerticaExplorer-sqlEditor {
+  border-top: var(--jp-border-width) solid var(--jp-border-color2);
+  border-bottom: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+/* Accueil, info-bulle d'aide, valeurs à chasse fixe, confirmation d'écriture */
+.jp-VerticaExplorer-welcome {
+  padding: 8px 12px;
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-welcome p {
+  margin: 0 0 6px;
+  color: var(--jp-ui-font-color1);
+  font-weight: 600;
+}
+
+.jp-VerticaExplorer-welcome ul {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.5;
+}
+
+.jp-VerticaExplorer-hint {
+  margin-left: 4px;
+  color: var(--jp-brand-color1);
+  cursor: help;
+}
+
+.jp-VerticaExplorer-hint:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: 1px;
+}
+
+.jp-VerticaExplorer-cell.jp-mod-code {
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+}
+
+.jp-VerticaExplorer-confirm .jp-VerticaExplorer-sqlPreview {
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Boîte « Enregistrer sous » : nom et dossier cible (B1) */
+.jp-VerticaExplorer-saveForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 440px;
+  max-width: 90vw;
+}
+
+.jp-VerticaExplorer-saveFolder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.jp-VerticaExplorer-saveFolderPath {
+  flex: 1 1 200px;
+  overflow: hidden;
+  padding: 2px 6px;
+  border-radius: var(--vexp-radius);
+  background: var(--jp-layout-color2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pied de la boîte « Générer un SELECT » : Annuler discret à gauche, Copier puis Insérer (principal) à droite (D1) */
+.jp-VerticaExplorer-dialogFooter {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.jp-VerticaExplorer-ghostBtn {
+  border-color: transparent;
+  background: transparent;
+  color: var(--jp-ui-font-color2);
+}
+
+button.jp-mod-styled.jp-VerticaExplorer-primaryBtn {
+  border-color: var(--jp-brand-color1);
+  background: var(--jp-brand-color1);
+  color: var(--jp-ui-inverse-font-color1);
+  font-weight: 600;
+}
+
+button.jp-mod-styled.jp-VerticaExplorer-primaryBtn:disabled {
+  border-color: var(--jp-border-color2);
+  background: var(--jp-layout-color3);
+  color: var(--jp-ui-font-color3);
+}
+
+button.jp-mod-styled.jp-VerticaExplorer-primaryBtn:hover:not(:disabled) {
+  border-color: var(--jp-brand-color0);
+  background: var(--jp-brand-color0);
+}
+
+/* Sans ticket Kerberos : « Se connecter » domine, « Annuler » reste discret (EXG-L14-11). */
+.jp-VerticaExplorer-authEmphasis
+  button.jp-mod-styled.jp-VerticaExplorer-primaryBtn {
+  min-width: 9em;
+  padding: 0.45em 1.1em;
+  font-size: var(--jp-ui-font-size1, 13px);
+}
+
+/* Menu « ⋯ » de l'en-tête (C3) */
+.jp-VerticaExplorer-moreMenu {
+  position: relative;
+}
+
+.jp-VerticaExplorer-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px 0;
+  border: var(--jp-border-width) solid var(--jp-border-color1);
+  border-radius: var(--vexp-radius);
+  background: var(--jp-layout-color1);
+  box-shadow: var(--jp-elevation-z6);
+}
+
+.jp-VerticaExplorer-menuItem {
+  padding: 4px 12px;
+  border: none;
+  background: transparent;
+  color: var(--jp-ui-font-color1);
+  cursor: pointer;
+  text-align: left;
+  font-size: var(--jp-ui-font-size1);
+}
+
+.jp-VerticaExplorer-menuItem:hover,
+.jp-VerticaExplorer-menuItem:focus-visible {
+  background: var(--vexp-tint-accent);
+  outline: none;
+}
+
+/* Éditeur SQL : zone fautive soulignée (F1) et requête active repérée dans la marge (F3) */
+.vexp-sql-error {
+  text-decoration: underline wavy var(--jp-error-color1);
+  text-underline-offset: 3px;
+}
+
+.cm-line.vexp-active-statement {
+  box-shadow: inset 2px 0 0 var(--jp-brand-color1);
+}
+
+/* Erreurs : code, détails repliables, actions compactes (F1) ; compteur de temps écoulé (F2) */
+.jp-VerticaExplorer-errorMain {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.jp-VerticaExplorer-errorCode {
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--vexp-tint-error);
+  color: var(--jp-ui-font-color1);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-errorDetails summary {
+  color: var(--jp-ui-font-color2);
+  cursor: pointer;
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-errorDetails pre {
+  max-height: 160px;
+  margin: 4px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: var(--jp-code-font-size);
+}
+
+.jp-VerticaExplorer-error .jp-VerticaExplorer-actions {
+  justify-content: flex-start;
+}
+
+.jp-VerticaExplorer-elapsed {
+  margin-left: 4px;
+  font-variant-numeric: tabular-nums;
+  color: var(--jp-ui-font-color2);
+}
+
+/* Recherche : résultats groupés, terme en gras, liste défilante, libellé de l'arbre (C1) */
+.jp-VerticaExplorer-results {
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.jp-VerticaExplorer-resultGroup {
+  padding: 3px 8px;
+  background: var(--jp-layout-color2);
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  list-style: none;
+  text-transform: uppercase;
+}
+
+.jp-VerticaExplorer-match {
+  color: var(--jp-brand-color1);
+}
+
+.jp-VerticaExplorer-treeHint {
+  padding: 4px 12px;
+  border-top: var(--jp-border-width) solid var(--jp-border-color2);
+  color: var(--jp-ui-font-color2);
+  font-size: var(--jp-ui-font-size0);
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
+}
+
+/* Tableau : sélection de cellules, copie, poignée de redimensionnement (E1, E3) */
+.jp-VerticaExplorer-grid:focus-visible {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jp-VerticaExplorer-cell.jp-mod-selected {
+  background: var(--vexp-tint-accent);
+}
+
+.jp-VerticaExplorer-cell.jp-mod-focus {
+  outline: 2px solid var(--jp-brand-color1);
+  outline-offset: -2px;
+}
+
+.jp-VerticaExplorer-resizeHandle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.jp-VerticaExplorer-resizeHandle:hover {
+  background: var(--jp-brand-color1);
+  opacity: 0.5;
+}
+
+.jp-VerticaExplorer-gridMenu {
+  right: auto;
+}
+
+/* Contrastes (≥ 4,5:1 mesurés en clair et en sombre) : textes secondaires des pastilles, groupes et niveaux de NULL */
+.jp-VerticaExplorer-typeChip,
+.jp-VerticaExplorer-resultGroup {
+  color: var(--jp-ui-font-color1);
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-none,
+.jp-VerticaExplorer-swatch.jp-mod-null-none {
+  color: color-mix(
+    in srgb,
+    var(--jp-success-color1) 60%,
+    var(--jp-ui-font-color0)
+  );
+}
+
+.jp-VerticaExplorer-statsTable td.jp-mod-null-low,
+.jp-VerticaExplorer-swatch.jp-mod-null-low {
+  color: color-mix(
+    in srgb,
+    var(--jp-info-color1) 55%,
+    var(--jp-ui-font-color0)
+  );
+}
+
+/* « Générer un SELECT » : le pied est dans le corps de la boîte ; le bouton du dialogue (utile pour Échap) est masqué */
+.jp-VerticaExplorer-selectDialog .jp-Dialog-footer {
+  display: none;
+}

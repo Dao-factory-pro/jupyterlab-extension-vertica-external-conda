@@ -1,0 +1,786 @@
+import {
+  ApiError,
+  IColumn,
+  IColumnSearchItem,
+  IExplorerApi,
+  IObjectInfo,
+  IObjectItem,
+  IObjectsPage,
+  ISearchItem
+} from '../api';
+import { TreeModel } from '../tree/model';
+
+/** API simulee : schemas -> objets -> colonnes, avec compteurs d'appels. */
+class FakeApi implements IExplorerApi {
+  calls: string[] = [];
+  connections = ['prod', 'dev'];
+  schemas = ['public', 'ventes'];
+  objects: Record<string, IObjectItem[]> = {
+    public: [
+      { name: 'clients', kind: 'table', comment: null },
+      { name: 'vue_clients', kind: 'view', comment: null }
+    ],
+    ventes: []
+  };
+  columns: Record<string, IColumn[]> = {
+    'public.clients': [
+      { name: 'id', type: 'int', nullable: false, position: 1 },
+      { name: 'nom', type: 'varchar(80)', nullable: true, position: 2 }
+    ]
+  };
+  searchItems: ISearchItem[] = [];
+  columnItems: IColumnSearchItem[] = [];
+  failNext: Error | null = null;
+  delayMs = 0;
+
+  private async tick(): Promise<void> {
+    if (this.delayMs) {
+      await new Promise(r => setTimeout(r, this.delayMs));
+    }
+    if (this.failNext) {
+      const e = this.failNext;
+      this.failNext = null;
+      throw e;
+    }
+  }
+
+  async listConnections(): Promise<string[]> {
+    this.calls.push('connections');
+    return this.connections;
+  }
+  async listSchemas(c: string, includeSystem: boolean): Promise<string[]> {
+    this.calls.push(`schemas:${c}:${includeSystem}`);
+    await this.tick();
+    return this.schemas;
+  }
+  async listObjects(
+    c: string,
+    schema: string,
+    o: { offset: number; limit: number }
+  ): Promise<IObjectsPage> {
+    this.calls.push(`objects:${schema}:${o.offset}`);
+    await this.tick();
+    const all = this.objects[schema] ?? [];
+    const items = all.slice(o.offset, o.offset + o.limit);
+    return {
+      items,
+      offset: o.offset,
+      limit: o.limit,
+      hasMore: o.offset + o.limit < all.length
+    };
+  }
+  async listColumns(
+    c: string,
+    schema: string,
+    name: string
+  ): Promise<IColumn[]> {
+    this.calls.push(`columns:${schema}.${name}`);
+    await this.tick();
+    return this.columns[`${schema}.${name}`] ?? [];
+  }
+  async search(): Promise<ISearchItem[]> {
+    this.calls.push('search');
+    await this.tick();
+    return this.searchItems;
+  }
+  async searchColumns(
+    c: string,
+    q: string,
+    limit: number,
+    schema: string | null
+  ): Promise<IColumnSearchItem[]> {
+    this.calls.push(`searchColumns:${schema ?? '*'}`);
+    await this.tick();
+    return this.columnItems.filter(
+      i => (!schema || i.schema === schema) && i.column.includes(q)
+    );
+  }
+  async objectInfo(): Promise<IObjectInfo> {
+    return { kind: 'table', temporary: false, createdAt: null };
+  }
+  async refreshSchemaCatalog(): Promise<any> {
+    return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
+  }
+  async getCatalogStatus(): Promise<any> {
+    return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
+  }
+  async refreshCatalog(c: string): Promise<any> {
+    this.calls.push(`catalog:${c}`);
+    return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
+  }
+  async getAuthInfo(): Promise<any> {
+    return null;
+  }
+  async authenticate(): Promise<{ method: string }> {
+    return { method: 'password' };
+  }
+  async closeConnection(c: string): Promise<void> {
+    this.calls.push(`close:${c}`);
+  }
+  async buildSelect(): Promise<string> {
+    return 'SELECT 1';
+  }
+  async previewObject(): Promise<never> {
+    throw new Error('non utilisé');
+  }
+  async cancelExecution(): Promise<boolean> {
+    return false;
+  }
+  async computeStats(): Promise<never> {
+    throw new Error('non utilisé');
+  }
+  async estimateRows(): Promise<number | null> {
+    return null;
+  }
+}
+
+const apiError = (code: string, message = 'boum'): ApiError =>
+  new ApiError(500, { code, message, detail: '' });
+
+function make(api = new FakeApi(), extra = {}) {
+  const store: { value: string | null } = { value: null };
+  const model = new TreeModel({
+    api,
+    pageSize: 200,
+    includeSystem: false,
+    defaultConnection: '',
+    storage: {
+      get: async () => store.value,
+      set: async v => {
+        store.value = v;
+      }
+    },
+    ...extra
+  });
+  return { api, model, store };
+}
+
+const labelsOf = (m: TreeModel) => m.visibleNodes().map(v => v.node.label);
+
+describe('CA-L3-01 connexions et présélection', () => {
+  it('liste les connexions et présélectionne la dernière utilisée', async () => {
+    const { model, store } = make();
+    store.value = 'dev';
+    await model.init();
+    expect(model.connections).toEqual(['prod', 'dev']);
+    expect(model.connection).toBe('dev');
+  });
+
+  it('retombe sur defaultConnection puis ne sélectionne rien', async () => {
+    const a = make(new FakeApi(), { defaultConnection: 'prod' });
+    await a.model.init();
+    expect(a.model.connection).toBe('prod');
+    const b = make();
+    await b.model.init();
+    expect(b.model.connection).toBe('');
+  });
+});
+
+describe('CA-L3-02 chargement paresseux', () => {
+  it('n’appelle /objects qu’à la première expansion, une seule fois', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    expect(api.calls.filter(c => c.startsWith('objects'))).toHaveLength(0);
+    await model.toggle('s:public');
+    await model.toggle('s:public'); // ferme
+    await model.toggle('s:public'); // rouvre : pas de nouvel appel
+    expect(api.calls.filter(c => c.startsWith('objects'))).toEqual([
+      'objects:public:0'
+    ]);
+  });
+});
+
+describe('CA-L3-03 colonnes avec type', () => {
+  it('affiche nom et type secondaire', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    const cols = model
+      .visibleNodes()
+      .filter(v => v.node.type === 'column')
+      .map(v => [v.node.label, v.node.secondary]);
+    expect(cols).toEqual([
+      ['id', 'int NOT NULL'],
+      ['nom', 'varchar(80)']
+    ]);
+  });
+});
+
+describe('CA-L3-04 pagination « Charger plus »', () => {
+  it('450 objets, pageSize 200 : deux « Charger plus » puis aucun', async () => {
+    const api = new FakeApi();
+    api.objects.public = Array.from({ length: 450 }, (_, i) => ({
+      name: `t${String(i).padStart(3, '0')}`,
+      kind: 'table' as const,
+      comment: null
+    }));
+    const { model } = make(api);
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    const moreCount = () =>
+      model.visibleNodes().filter(v => v.node.type === 'more').length;
+    expect(moreCount()).toBe(1);
+    await model.toggle('m:public');
+    expect(moreCount()).toBe(1);
+    await model.toggle('m:public');
+    expect(moreCount()).toBe(0);
+    const names = model
+      .visibleNodes()
+      .filter(v => v.node.type === 'table')
+      .map(v => v.node.label);
+    expect(names).toHaveLength(450);
+    expect(new Set(names).size).toBe(450);
+  });
+});
+
+describe('CA-L3-05 recherche', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('filtre local immédiat, global après 300 ms, clic déplie jusqu’à l’objet', async () => {
+    const { api, model } = make();
+    api.searchItems = [{ schema: 'public', name: 'clients', kind: 'table' }];
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    model.setFilter('cli');
+    expect(labelsOf(model)).toEqual([
+      'public',
+      'Tables',
+      'clients',
+      'Vues',
+      'vue_clients'
+    ]);
+    expect(api.calls).not.toContain('search');
+    jest.advanceTimersByTime(299);
+    expect(api.calls).not.toContain('search');
+    jest.advanceTimersByTime(1);
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
+    expect(api.calls).toContain('search');
+    expect(model.searchResults).toHaveLength(1);
+
+    jest.useRealTimers();
+    await model.reveal(model.searchResults[0]);
+    expect(model.selectedId).toBe('o:public:table:clients');
+    expect(model.filterText).toBe('');
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    expect(labelsOf(model)).toContain('clients');
+  });
+
+  it('moins de 2 caractères : pas de recherche globale', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    model.setFilter('c');
+    jest.advanceTimersByTime(1000);
+    expect(api.calls).not.toContain('search');
+    expect(model.searchStatus).toBe('idle');
+  });
+
+  it('une saisie plus récente annule la recherche en attente (anti-rebond)', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    model.setFilter('cl');
+    jest.advanceTimersByTime(200);
+    model.setFilter('cli');
+    jest.advanceTimersByTime(299);
+    expect(api.calls.filter(c => c === 'search')).toHaveLength(0);
+    jest.advanceTimersByTime(1);
+    expect(api.calls.filter(c => c === 'search')).toHaveLength(1);
+  });
+});
+
+describe('CA-L3-06 actualisation', () => {
+  it('recharge un schéma ouvert sans refermer les tables ouvertes', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    api.objects.public.push({ name: 'zeta', kind: 'table', comment: null });
+    await model.refresh('s:public');
+    expect(model.nodes.get('o:public:table:clients')!.expanded).toBe(true);
+    expect(labelsOf(model)).toContain('zeta');
+    expect(labelsOf(model)).toContain('id'); // colonnes toujours là
+    expect(api.calls.filter(c => c.startsWith('columns'))).toHaveLength(1);
+  });
+
+  it('l’actualisation de la racine garde les schémas ouverts', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.refresh(null);
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    expect(labelsOf(model)).toContain('clients');
+  });
+});
+
+describe('CA-L3-20 replier tout', () => {
+  it('ferme tous les nœuds ouverts sans appel réseau ni perte de données', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    const before = api.calls.length;
+    model.collapseAll();
+    expect(model.nodes.get('s:public')!.expanded).toBe(false);
+    expect(model.nodes.get('o:public:table:clients')!.expanded).toBe(false);
+    expect(api.calls.length).toBe(before);
+    expect(model.nodes.get('o:public:table:clients')!.status).toBe('loaded');
+    expect(labelsOf(model)).not.toContain('id');
+    await model.toggle('s:public');
+    // Les groupes « Tables » et « Vues » sont repliés aussi : on les rouvre.
+    const tables = [...model.nodes.values()].find(
+      n => n.type === 'group' && n.label === 'Tables'
+    )!;
+    await model.toggle(tables.id);
+    expect(labelsOf(model)).toContain('clients');
+    expect(api.calls.filter(c => c.startsWith('objects'))).toHaveLength(1);
+  });
+});
+
+describe('P-12 : ⟳ actualise le cache du catalogue', () => {
+  it('refreshAll vide le cache serveur avant de relire l’arbre', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    api.calls.length = 0;
+    await model.refreshAll();
+    expect(api.calls[0]).toBe('catalog:prod');
+    expect(api.calls.some(c => c.startsWith('schemas:prod'))).toBe(true);
+  });
+});
+
+describe('CA-L3-07 / CA-L3-08 erreurs', () => {
+  it('affiche l’erreur sur le noeud et « Réessayer » relance l’appel', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    api.failNext = apiError('CONNECTION_FAILED', 'réseau');
+    await model.toggle('s:public');
+    const node = model.nodes.get('s:public')!;
+    expect(node.status).toBe('error');
+    expect(node.error?.message).toBe('réseau');
+    await model.retry('s:public');
+    expect(node.status).toBe('loaded');
+    expect(labelsOf(model)).toContain('clients');
+  });
+
+  it('AUTH_FAILED : « Reconnecter » appelle close puis recharge', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    api.failNext = apiError('AUTH_FAILED');
+    await model.toggle('s:public');
+    expect(model.nodes.get('s:public')!.error?.code).toBe('AUTH_FAILED');
+    api.calls.length = 0;
+    await model.reconnect('s:public');
+    expect(api.calls).toEqual(['close:prod', 'objects:public:0']);
+    expect(model.nodes.get('s:public')!.status).toBe('loaded');
+  });
+
+  it('AUTH_FAILED : « S’authentifier » ouvre la boite puis relance le niveau', async () => {
+    const asked: string[] = [];
+    const { api, model } = make(new FakeApi(), {
+      authenticate: async (c: string) => {
+        asked.push(c);
+        return true;
+      }
+    });
+    await model.setConnection('prod');
+    api.failNext = apiError('AUTH_FAILED');
+    await model.toggle('s:public');
+    expect(model.canAuthenticate).toBe(true);
+    api.calls.length = 0;
+    await model.authenticate('s:public');
+    expect(asked).toEqual(['prod']);
+    expect(api.calls).toEqual(['objects:public:0']); // pas de close : la session est remplacee
+    expect(model.nodes.get('s:public')!.status).toBe('loaded');
+  });
+
+  it('S’authentifier annule : rien n’est relance', async () => {
+    const { api, model } = make(new FakeApi(), {
+      authenticate: async () => false
+    });
+    await model.setConnection('prod');
+    api.failNext = apiError('AUTH_FAILED');
+    await model.toggle('s:public');
+    api.calls.length = 0;
+    await model.authenticate('s:public');
+    expect(api.calls).toEqual([]);
+    expect(model.nodes.get('s:public')!.status).toBe('error');
+  });
+
+  it('erreur de la racine : état dédié, puis relance', async () => {
+    const api = new FakeApi();
+    api.failNext = apiError('CONNECTION_FAILED');
+    const { model } = make(api);
+    await model.setConnection('prod');
+    expect(model.rootStatus).toBe('error');
+    await model.retry(null);
+    expect(model.rootStatus).toBe('loaded');
+  });
+});
+
+describe('CA-L3-09 clavier', () => {
+  it('ouvre, descend, ouvre une table, la referme sans souris', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    model.select('s:public');
+    await model.handleKey('ArrowRight'); // ouvre le schéma
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    await model.handleKey('ArrowRight'); // descend sur Tables
+    expect(model.selectedId).toBe('g:public:table');
+    await model.handleKey('ArrowDown'); // clients
+    expect(model.selectedId).toBe('o:public:table:clients');
+    await model.handleKey('ArrowRight'); // ouvre la table
+    expect(model.nodes.get('o:public:table:clients')!.expanded).toBe(true);
+    await model.handleKey('ArrowDown');
+    expect(model.selectedId).toMatch(/^c:/);
+    await model.handleKey('ArrowLeft'); // retour au parent
+    expect(model.selectedId).toBe('o:public:table:clients');
+    await model.handleKey('ArrowLeft'); // referme
+    expect(model.nodes.get('o:public:table:clients')!.expanded).toBe(false);
+  });
+
+  it('Entrée ouvre/ferme et notifie les actions (lots 4+)', async () => {
+    const { model } = make();
+    const seen: string[] = [];
+    model.onActivated(n => seen.push(n.id));
+    await model.setConnection('prod');
+    model.select('s:public');
+    await model.handleKey('Enter');
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    expect(seen).toEqual(['s:public']);
+  });
+
+  it('les noeuds exposent leur chemin qualifié', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    expect(model.nodes.get('o:public:view:vue_clients')!.path).toEqual({
+      connection: 'prod',
+      schema: 'public',
+      object: 'vue_clients',
+      kind: 'view'
+    });
+  });
+});
+
+describe('CA-L3-10 chargement lent', () => {
+  it('le noeud passe en « loading » sans bloquer', async () => {
+    const api = new FakeApi();
+    const { model } = make(api);
+    await model.setConnection('prod');
+    api.delayMs = 50;
+    const pending = model.toggle('s:public');
+    expect(model.nodes.get('s:public')!.status).toBe('loading');
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    await pending;
+    expect(model.nodes.get('s:public')!.status).toBe('loaded');
+  });
+
+  it('une réponse tardive d’une ancienne connexion est ignorée', async () => {
+    const api = new FakeApi();
+    const { model } = make(api);
+    await model.setConnection('prod');
+    api.delayMs = 40;
+    const slow = model.toggle('s:public');
+    api.delayMs = 0;
+    await model.setConnection('dev');
+    await slow;
+    expect(model.connection).toBe('dev');
+    expect(model.nodes.get('s:public')!.status).toBe('idle');
+  });
+});
+
+describe('CA-L3-11 états vides', () => {
+  it('schéma sans objet : état vide dédié', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:ventes');
+    const node = model.nodes.get('s:ventes')!;
+    expect(node.status).toBe('loaded');
+    expect(node.empty).toBe(true);
+  });
+
+  it('aucun schéma visible', async () => {
+    const api = new FakeApi();
+    api.schemas = [];
+    const { model } = make(api);
+    await model.setConnection('prod');
+    expect(model.rootStatus).toBe('loaded');
+    expect(model.rootChildren).toEqual([]);
+  });
+});
+
+describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
+  const big = (n: number): IObjectItem[] =>
+    Array.from({ length: n }, (_, i) => ({
+      name: `t_${String(i).padStart(4, '0')}`,
+      kind: 'table' as const,
+      comment: null
+    }));
+  const flush = async () => {
+    for (let i = 0; i < 20; i++) {
+      await Promise.resolve();
+    }
+  };
+  const tables = (m: TreeModel) =>
+    m
+      .visibleNodes()
+      .filter(v => v.node.type === 'table')
+      .map(v => v.node.label);
+
+  it('CA-L3-12 : un seul type à la fois, ou tout', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    expect(model.scopeKind).toBe('all'); // défaut : tout
+    expect(model.contextSchema()).toBeNull(); // défaut : tous les schémas
+    model.setFilter('pub');
+    expect(labelsOf(model)).toContain('public'); // schéma retenu par « Tout »
+    model.setScopeKind('table');
+    expect(labelsOf(model)).toEqual([]); // aucune table ne contient « pub »
+    model.setFilter('clients');
+    expect(tables(model)).toEqual(['clients']);
+    expect(labelsOf(model)).not.toContain('vue_clients'); // Tables : pas les vues
+    model.setScopeKind('view');
+    expect(labelsOf(model)).toContain('vue_clients');
+    expect(tables(model)).toEqual([]);
+    model.setScopeKind('schema');
+    model.setFilter('pub');
+    expect(labelsOf(model)).toEqual(['public']); // schéma seul, rien dessous
+    model.setScopeKind('column');
+    model.setFilter('clients');
+    expect(labelsOf(model)).toEqual([]); // les noms de tables ne comptent pas
+    model.setFilter('nom');
+    expect(tables(model)).toEqual(['clients']);
+    expect(labelsOf(model)).toContain('nom');
+    expect(labelsOf(model)).not.toContain('id');
+  });
+
+  it('CA-L3-13 : par défaut tous les schémas ; limiter le filtre à un schéma', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 1e9 });
+    api.objects.ventes = [{ name: 'factures', kind: 'table', comment: null }];
+    await model.setConnection('prod');
+    expect(model.contextSchema()).toBeNull();
+    model.select('s:public'); // la sélection ne change plus rien
+    model.setFilter('c');
+    await flush();
+    expect(model.contextSchema()).toBeNull();
+    expect(
+      model
+        .visibleNodes()
+        .filter(v => v.level === 1)
+        .map(v => v.node.label)
+    ).toEqual(['public']); // « ventes » est vide : aucune correspondance
+    model.setFilterSchema('public');
+    await flush();
+    expect(
+      model
+        .visibleNodes()
+        .filter(v => v.level === 1)
+        .map(v => v.node.label)
+    ).toEqual(['public']);
+    expect(tables(model)).toEqual(['clients']);
+    model.setFilterSchema('ventes'); // un autre schéma remplace le premier
+    await flush();
+    expect(model.contextSchema()).toBe('ventes');
+    expect(
+      model
+        .visibleNodes()
+        .filter(v => v.level === 1)
+        .map(v => v.node.label)
+    ).toEqual(['ventes']);
+    expect(tables(model)).toEqual(['factures']);
+  });
+
+  it('CA-L3-14 : la croix retire le schéma ; aucune autre façon de limiter le filtre', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    model.setFilterSchema('public');
+    expect(model.contextSchema()).toBe('public');
+    model.select('s:ventes'); // changer de sélection ne change pas la limitation
+    expect(model.contextSchema()).toBe('public');
+    model.setFilterSchema(null); // la croix
+    expect(model.contextSchema()).toBeNull();
+    model.setFilterSchema('inconnu'); // un schéma absent est ignoré
+    expect(model.contextSchema()).toBeNull();
+    const anyModel = model as unknown as Record<string, unknown>;
+    for (const gone of [
+      'pinSchema',
+      'unpin',
+      'pinnedSchema',
+      'setContextMode',
+      'contextMode'
+    ]) {
+      expect(anyModel[gone]).toBeUndefined();
+    }
+  });
+
+  it('la limitation est levée par un changement de connexion et si le schéma disparaît', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    model.setFilterSchema('ventes');
+    api.schemas = ['public'];
+    await model.refreshAll();
+    expect(model.filterSchema).toBeNull();
+    model.setFilterSchema('public');
+    await model.setConnection('dev');
+    expect(model.filterSchema).toBeNull();
+  });
+
+  it('CA-L3-15 : charge tout le schéma (3 pages) avec progression', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 1e9 });
+    api.objects.public = big(450);
+    await model.setConnection('prod');
+    model.setFilterSchema('public');
+    model.setFilter('t_0449');
+    await flush();
+    await flush();
+    expect(api.calls.filter(c => c.startsWith('objects:public'))).toEqual([
+      'objects:public:0',
+      'objects:public:200',
+      'objects:public:400'
+    ]);
+    expect(tables(model)).toEqual(['t_0449']);
+    expect(model.loadingAll).toBeNull();
+    expect(model.loadCapped).toBe(false);
+  });
+
+  it('CA-L3-16 : colonnes avec contexte — tables concernées dépliées', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 0 });
+    api.columnItems = [
+      {
+        schema: 'public',
+        object: 'clients',
+        kind: 'table',
+        column: 'nom',
+        type: 'varchar(80)',
+        position: 2
+      }
+    ];
+    await model.setConnection('prod');
+    model.setFilterSchema('public');
+    model.setScopeKind('column');
+    model.setFilter('nom');
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 1));
+    }
+    expect(api.calls).toContain('searchColumns:public');
+    expect(tables(model)).toEqual(['clients']);
+    expect(labelsOf(model)).toContain('nom');
+    expect(labelsOf(model)).not.toContain('id');
+    expect(labelsOf(model)).not.toContain('vue_clients');
+    expect(model.columnsOverflow).toBe(false);
+  });
+
+  it('CA-L3-17 : colonnes sans contexte — liste globale et reveal', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 0 });
+    api.columnItems = [
+      {
+        schema: 'public',
+        object: 'clients',
+        kind: 'table',
+        column: 'nom',
+        type: 'varchar(80)',
+        position: 2
+      }
+    ];
+    await model.setConnection('prod');
+    model.setScopeKind('column');
+    model.setFilter('nom');
+    for (let i = 0; i < 10; i++) {
+      await new Promise(r => setTimeout(r, 1));
+    }
+    expect(api.calls).toContain('searchColumns:*');
+    expect(api.calls).not.toContain('search');
+    expect(model.columnResults).toHaveLength(1);
+    await model.reveal({ schema: 'public', name: 'clients', kind: 'table' });
+    expect(model.selectedId).toBe('o:public:table:clients');
+  });
+
+  it('CA-L3-18 : erreur serveur — message conservé, filtre local actif, réessai', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 0 });
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    api.failNext = apiError('QUERY_FAILED', 'syntax error at or near "schema"');
+    model.setFilter('cli');
+    for (let i = 0; i < 10; i++) {
+      await new Promise(r => setTimeout(r, 1));
+    }
+    expect(model.searchStatus).toBe('error');
+    expect(model.searchError?.message).toContain('syntax error');
+    expect(tables(model)).toEqual(['clients']); // filtre local toujours actif
+    api.searchItems = [{ schema: 'public', name: 'clients', kind: 'table' }];
+    model.retrySearch();
+    for (let i = 0; i < 10; i++) {
+      await new Promise(r => setTimeout(r, 1));
+    }
+    expect(model.searchStatus).toBe('done');
+    expect(model.searchResults).toHaveLength(1);
+  });
+});
+
+describe('CA-L3-19 actualisation complète (P-01, P-02)', () => {
+  it('un nouveau schéma apparaît même quand une table est sélectionnée ; l’état ouvert est gardé', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    model.select('o:public:table:clients');
+    api.schemas = ['public', 'ventes', 'nouveau'];
+    api.objects.nouveau = [{ name: 'neuve', kind: 'table', comment: null }];
+    api.objects.public = [
+      ...api.objects.public,
+      { name: 'ajoutee', kind: 'table', comment: null }
+    ];
+    api.columns['public.clients'] = [
+      ...api.columns['public.clients'],
+      { name: 'ville', type: 'varchar(40)', nullable: true, position: 3 }
+    ];
+    await model.refreshAll();
+    expect(model.rootChildren).toEqual(['s:public', 's:ventes', 's:nouveau']);
+    expect(model.selectedId).toBe('o:public:table:clients');
+    expect(model.nodes.get('s:public')!.expanded).toBe(true);
+    expect(model.nodes.get('o:public:table:clients')!.expanded).toBe(true);
+    expect(labelsOf(model)).toContain('ajoutee');
+    expect(labelsOf(model)).toContain('ville');
+    expect(labelsOf(model)).toContain('nouveau');
+  });
+
+  it('les objets et schémas disparus sont retirés, la sélection devenue invalide aussi', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    model.select('o:public:table:clients');
+    api.objects.public = [{ name: 'vue_clients', kind: 'view', comment: null }];
+    await model.refreshAll();
+    expect(model.nodes.has('o:public:table:clients')).toBe(false);
+    expect(model.selectedId).toBeNull();
+    api.schemas = ['public'];
+    await model.refreshAll();
+    expect(model.rootChildren).toEqual(['s:public']);
+  });
+
+  it('prévient les abonnés (vidage des caches d’auto-complétion) et reste sans effet sans connexion', async () => {
+    const { model } = make();
+    let calls = 0;
+    model.onRefreshed(() => calls++);
+    await model.refreshAll(); // pas de connexion
+    expect(calls).toBe(0);
+    await model.setConnection('prod');
+    await model.refreshAll();
+    expect(calls).toBe(1);
+  });
+
+  it('une erreur sur un schéma n’empêche pas l’actualisation des autres', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    api.failNext = apiError('CONNECTION_FAILED', 'réseau');
+    await model.refreshAll(); // la lecture des schémas échoue
+    expect(model.rootStatus).toBe('error');
+    await model.refreshAll();
+    expect(model.rootStatus).toBe('loaded');
+  });
+});

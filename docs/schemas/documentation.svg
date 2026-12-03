@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Carte de la documentation</title>
+<desc id="d">Le point d'entrée est docs/synthese.md ; il renvoie vers les documents de référence, les fiches de lot, le suivi et l'exploitation.</desc>
+<defs><marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/></marker></defs>
+<rect width="1000" height="560" fill="#ffffff"/>
+<text x="500" y="30" font-size="18" fill="#1f2937" text-anchor="middle" font-weight="700">Où trouver quoi</text>
+<rect x="380" y="55" width="240" height="56" rx="8" fill="#dbeafe" fill-opacity="1" stroke="#2563eb" stroke-width="1.5"/>
+<text x="500" y="78" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">docs/synthese.md</text>
+<text x="500" y="95" font-size="12" fill="#4b5563" text-anchor="middle">le point d'entrée, avec les schémas</text>
+<rect x="20" y="150" width="230" height="340" rx="12" fill="#dbeafe" fill-opacity="0.45" stroke="#2563eb" stroke-width="1.2"/>
+<text x="34" y="172" font-size="13" fill="#2563eb" text-anchor="start" font-weight="700">Comprendre</text>
+<rect x="35" y="185" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="135" y="205" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">00-vision.md</text>
+<text x="135" y="222" font-size="12" fill="#4b5563" text-anchor="middle">pourquoi, pour qui</text>
+<rect x="35" y="250" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="135" y="270" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">01-architecture.md</text>
+<text x="135" y="287" font-size="12" fill="#4b5563" text-anchor="middle">composants, routes REST</text>
+<rect x="35" y="315" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="135" y="335" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">02-regles-transverses.md</text>
+<text x="135" y="352" font-size="12" fill="#4b5563" text-anchor="middle">règles RT-xx</text>
+<rect x="35" y="380" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="135" y="400" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">cache-catalogue.md</text>
+<text x="135" y="417" font-size="12" fill="#4b5563" text-anchor="middle">le cache en détail</text>
+<rect x="35" y="442" width="200" height="38" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="135" y="464.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">03-strategie-tests.md</text>
+<rect x="270" y="150" width="230" height="340" rx="12" fill="#dcfce7" fill-opacity="0.45" stroke="#16a34a" stroke-width="1.2"/>
+<text x="284" y="172" font-size="13" fill="#16a34a" text-anchor="start" font-weight="700">Spécifier</text>
+<rect x="285" y="185" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="385" y="205" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">specs/lot-NN-*.md</text>
+<text x="385" y="222" font-size="12" fill="#4b5563" text-anchor="middle">une fiche par lot</text>
+<rect x="285" y="250" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="385" y="270" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">exploration-catalogue.md</text>
+<text x="385" y="287" font-size="12" fill="#4b5563" text-anchor="middle">ce que Vertica renvoie</text>
+<rect x="285" y="315" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="385" y="335" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">securite-reseau.md</text>
+<text x="385" y="352" font-size="12" fill="#4b5563" text-anchor="middle">aucun flux vers Internet</text>
+<rect x="285" y="380" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="385" y="400" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">dependances.md</text>
+<text x="385" y="417" font-size="12" fill="#4b5563" text-anchor="middle">bibliothèques et pourquoi</text>
+<rect x="520" y="150" width="230" height="340" rx="12" fill="#fef3c7" fill-opacity="0.45" stroke="#d97706" stroke-width="1.2"/>
+<text x="534" y="172" font-size="13" fill="#d97706" text-anchor="start" font-weight="700">Suivre</text>
+<rect x="535" y="185" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="635" y="205" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">A-TESTER.md</text>
+<text x="635" y="222" font-size="12" fill="#4b5563" text-anchor="middle">ce que vous devez valider</text>
+<rect x="535" y="250" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="635" y="270" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">questions-ouvertes.md</text>
+<text x="635" y="287" font-size="12" fill="#4b5563" text-anchor="middle">ce qui reste à trancher</text>
+<rect x="535" y="315" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="635" y="335" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">problemes-interface.md</text>
+<text x="635" y="352" font-size="12" fill="#4b5563" text-anchor="middle">retours à corriger</text>
+<rect x="535" y="380" width="200" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="635" y="400" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">decisions.md</text>
+<text x="635" y="417" font-size="12" fill="#4b5563" text-anchor="middle">le journal, daté</text>
+<rect x="535" y="442" width="200" height="38" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="635" y="464.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">CHANGELOG.md</text>
+<rect x="770" y="150" width="210" height="340" rx="12" fill="#ede9fe" fill-opacity="0.45" stroke="#7c3aed" stroke-width="1.2"/>
+<text x="784" y="172" font-size="13" fill="#7c3aed" text-anchor="start" font-weight="700">Installer et publier</text>
+<rect x="785" y="185" width="180" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="875" y="205" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">installation.md</text>
+<text x="875" y="222" font-size="12" fill="#4b5563" text-anchor="middle">pour l'utilisateur</text>
+<rect x="785" y="250" width="180" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="875" y="270" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">paquet-hors-ligne.md</text>
+<text x="875" y="287" font-size="12" fill="#4b5563" text-anchor="middle">sans Internet</text>
+<rect x="785" y="315" width="180" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="875" y="335" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">RELEASE.md</text>
+<text x="875" y="352" font-size="12" fill="#4b5563" text-anchor="middle">publier une version</text>
+<rect x="785" y="380" width="180" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="875" y="400" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">CONTRIBUTING.md</text>
+<text x="875" y="417" font-size="12" fill="#4b5563" text-anchor="middle">développer</text>
+<rect x="785" y="442" width="180" height="38" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="875" y="464.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">AGENTS.md</text>
+<path d="M 500 111 L 135 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 500 111 L 385 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 500 111 L 635 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 500 111 L 875 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<text x="500" y="520" font-size="12" fill="#4b5563" text-anchor="middle" font-style="italic">docs/archives/ : audit UX et refonte graphique (terminés, gardés pour mémoire).</text>
+<text x="500" y="540" font-size="12" fill="#4b5563" text-anchor="middle" font-style="italic">Méthode : la spécification fait foi (fiche → tests → code → documentation → décision).</text>
+</svg>

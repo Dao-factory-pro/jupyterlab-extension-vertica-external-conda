@@ -1,0 +1,1285 @@
+import {
+  ICatalogStatus,
+  IApiError,
+  IColumn,
+  IColumnSearchItem,
+  IExplorerApi,
+  IObjectItem,
+  ISearchItem,
+  ObjectKind,
+  toApiError
+} from '../api';
+import { labels } from '../labels';
+import { bumpCatalogGeneration } from '../catalog-generation';
+
+export type NodeType =
+  'schema' | 'group' | 'table' | 'view' | 'column' | 'more';
+export type LoadStatus = 'idle' | 'loading' | 'loaded' | 'error';
+
+/** Chemin qualifie d'un noeud, utilise par les actions des lots 4 a 7. */
+export interface INodePath {
+  connection: string;
+  schema?: string;
+  object?: string;
+  kind?: ObjectKind;
+  column?: string;
+}
+
+export interface ITreeNode {
+  id: string;
+  type: NodeType;
+  label: string;
+  secondary?: string;
+  path: INodePath;
+  parentId: string | null;
+  childIds: string[];
+  expanded: boolean;
+  status: LoadStatus;
+  error: IApiError | null;
+  /** Schema : objets deja charges (toutes pages). */
+  objects: IObjectItem[];
+  hasMore: boolean;
+  /** Schema ou objet charge et vide (etat « vide »). */
+  empty: boolean;
+}
+
+export interface IVisibleNode {
+  node: ITreeNode;
+  level: number;
+}
+
+export interface ITreeOptions {
+  api: IExplorerApi;
+  pageSize: number;
+  includeSystem: boolean;
+  defaultConnection: string;
+  /** Persistance de la derniere connexion (EXG-L3-01). */
+  storage?: {
+    get(): Promise<string | null>;
+    set(value: string): Promise<void>;
+  };
+  /** Ouvre la boite d'authentification (lot 14) ; vrai si la connexion est authentifiee. */
+  authenticate?: (connection: string) => Promise<boolean>;
+  searchDelayMs?: number;
+  searchLimit?: number;
+  minSearchLength?: number;
+}
+
+export type SearchStatus = 'idle' | 'loading' | 'done' | 'error';
+/** Portee du filtre : tout, ou un seul type d'element (EXG-L3-05). */
+export type ScopeKind = 'all' | 'table' | 'view' | 'schema' | 'column';
+
+export const SCOPE_KINDS: ScopeKind[] = [
+  'all',
+  'table',
+  'view',
+  'schema',
+  'column'
+];
+
+/** Types d'elements retenus par une portee. */
+export interface IFilterScope {
+  schemas: boolean;
+  tables: boolean;
+  views: boolean;
+  columns: boolean;
+}
+
+export function scopeOf(kind: ScopeKind): IFilterScope {
+  const all = kind === 'all';
+  return {
+    schemas: all || kind === 'schema',
+    tables: all || kind === 'table',
+    views: all || kind === 'view',
+    columns: all || kind === 'column'
+  };
+}
+
+/** Plafonds (EXG-L3-12, EXG-L3-13). */
+export const MAX_SCHEMA_OBJECTS = 20000;
+export const MAX_CONTEXT_COLUMN_HITS = 200;
+export const MAX_AUTO_EXPANDED_TABLES = 30;
+
+const ROOT = 'root';
+
+const idSchema = (s: string) => `s:${s}`;
+const idGroup = (s: string, k: ObjectKind) => `g:${s}:${k}`;
+const idObject = (s: string, k: ObjectKind, n: string) => `o:${s}:${k}:${n}`;
+const idMore = (s: string) => `m:${s}`;
+
+function blank(
+  id: string,
+  type: NodeType,
+  label: string,
+  path: INodePath,
+  parentId: string | null
+): ITreeNode {
+  return {
+    id,
+    type,
+    label,
+    path,
+    parentId,
+    childIds: [],
+    expanded: false,
+    status: 'idle',
+    error: null,
+    objects: [],
+    hasMore: false,
+    empty: false
+  };
+}
+
+/**
+ * Modele de l'arbre : etat, chargement paresseux, pagination, recherche, clavier.
+ * Independant de React : testable sans DOM.
+ */
+export class TreeModel {
+  readonly nodes = new Map<string, ITreeNode>();
+  connections: string[] = [];
+  connection = '';
+  connectionsError: IApiError | null = null;
+  rootStatus: LoadStatus = 'idle';
+  rootError: IApiError | null = null;
+  rootChildren: string[] = [];
+  selectedId: string | null = null;
+  /** Selection multiple : colonnes d'une meme table uniquement (EXG-L4-05). */
+  selectedIds: string[] = [];
+  filterText = '';
+  searchResults: ISearchItem[] = [];
+  /** Colonnes trouvees par le serveur (liste globale, ou tables concernees avec contexte). */
+  columnResults: IColumnSearchItem[] = [];
+  searchStatus: SearchStatus = 'idle';
+  searchError: IApiError | null = null;
+  /** Etat du cache du catalogue (P-12), affiché sous la connexion. */
+  catalogStatus: ICatalogStatus | null = null;
+  catalogStatusError: IApiError | null = null;
+  private _statusTimer: ReturnType<typeof setTimeout> | null = null;
+  scopeKind: ScopeKind = 'all';
+  /** Schema auquel le filtre est limite par un double-clic ; null = tous les schemas (EXG-L3-11). */
+  filterSchema: string | null = null;
+  /** Schema en cours de chargement complet (EXG-L3-12) et plafond atteint. */
+  loadingAll: string | null = null;
+  loadCapped = false;
+  /** Tables concernees par la recherche de colonnes depassent le seuil de depliage. */
+  columnsOverflow = false;
+  version = 0;
+
+  private _listeners = new Set<() => void>();
+  private _activated = new Set<(node: ITreeNode) => void>();
+  private _doubleClicked = new Set<(node: ITreeNode) => void>();
+  private _sqlRequested = new Set<() => void>();
+  private _refreshed = new Set<() => void>();
+  private _epoch = 0;
+  private _searchTimer: ReturnType<typeof setTimeout> | null = null;
+  private _searchSeq = 0;
+
+  constructor(private _options: ITreeOptions) {}
+
+  // ------------------------------------------------------------------ abonnements
+  subscribe = (listener: () => void): (() => void) => {
+    this._listeners.add(listener);
+    return () => this._listeners.delete(listener);
+  };
+
+  getVersion = (): number => this.version;
+
+  /** Redessine le panneau sans changer l'etat (changement de langue). */
+  refreshView(): void {
+    this._emit();
+  }
+
+  onActivated(listener: (node: ITreeNode) => void): () => void {
+    this._activated.add(listener);
+    return () => this._activated.delete(listener);
+  }
+
+  /** Double-clic : ne deplie pas ; les actions du lot 4 s'y abonnent. */
+  onDoubleClick(listener: (node: ITreeNode) => void): () => void {
+    this._doubleClicked.add(listener);
+    return () => this._doubleClicked.delete(listener);
+  }
+
+  /** Bouton « SQL » du panneau : les abonnes ouvrent un onglet d'editeur SQL (lot 8). */
+  onSqlRequested(listener: () => void): () => void {
+    this._sqlRequested.add(listener);
+    return () => this._sqlRequested.delete(listener);
+  }
+
+  requestSql(): void {
+    this._sqlRequested.forEach(l => l());
+  }
+
+  doubleClick(id: string): void {
+    const node = this.nodes.get(id);
+    if (!node) {
+      return;
+    }
+    this.select(id);
+    this._doubleClicked.forEach(l => l(node));
+  }
+
+  private _emit(): void {
+    this.version++;
+    this._listeners.forEach(l => l());
+  }
+
+  updateOptions(
+    patch: Partial<
+      Pick<ITreeOptions, 'pageSize' | 'includeSystem' | 'defaultConnection'>
+    >
+  ): void {
+    const includeChanged =
+      patch.includeSystem !== undefined &&
+      patch.includeSystem !== this._options.includeSystem;
+    this._options = { ...this._options, ...patch };
+    if (includeChanged && this.connection) {
+      void this.refresh(null);
+    }
+  }
+
+  get pageSize(): number {
+    return this._options.pageSize;
+  }
+
+  // ------------------------------------------------------------------ demarrage
+  /** Liste les connexions et preselectionne la derniere utilisee (EXG-L3-01). */
+  async init(): Promise<void> {
+    this.connectionsError = null;
+    try {
+      this.connections = await this._options.api.listConnections();
+    } catch (error) {
+      this.connectionsError = toApiError(error);
+      this._emit();
+      return;
+    }
+    this._emit();
+    let saved: string | null = null;
+    try {
+      saved = (await this._options.storage?.get()) ?? null;
+    } catch {
+      saved = null;
+    }
+    const wanted = [saved, this._options.defaultConnection].find(
+      n => n && this.connections.includes(n)
+    );
+    const choice =
+      wanted ?? (this.connections.length === 1 ? this.connections[0] : '');
+    if (choice) {
+      await this.setConnection(choice);
+    }
+  }
+
+  async setConnection(name: string): Promise<void> {
+    this._epoch++;
+    this.connection = name;
+    this.nodes.clear();
+    this.rootChildren = [];
+    this.rootError = null;
+    this.rootStatus = 'idle';
+    this.selectedId = null;
+    this.filterSchema = null;
+    this.clearSearch();
+    if (!name) {
+      this._emit();
+      return;
+    }
+    void this._options.storage?.set(name).catch(() => undefined);
+    await this._loadRoot();
+    void this.loadCatalogStatus();
+  }
+
+  // ------------------------------------------------------------------ état du catalogue (P-12)
+  /** Etat du cache serveur : relu tant qu'un chargement est en cours (sans rien charger). */
+  async loadCatalogStatus(): Promise<void> {
+    const connection = this.connection;
+    const epoch = this._epoch;
+    if (!connection) {
+      return;
+    }
+    if (this._statusTimer) {
+      clearTimeout(this._statusTimer);
+      this._statusTimer = null;
+    }
+    try {
+      const status = await this._options.api.getCatalogStatus(connection);
+      if (!this._current(epoch)) {
+        return;
+      }
+      this.catalogStatus = status;
+      this.catalogStatusError = null;
+      if (status.status === 'loading' || status.status === 'objects') {
+        this._statusTimer = setTimeout(
+          () => void this.loadCatalogStatus(),
+          2000
+        );
+      }
+    } catch (error) {
+      if (this._current(epoch)) {
+        this.catalogStatusError = toApiError(error);
+      }
+    }
+    this._emit();
+  }
+
+  /** « Actualiser ce schéma » : vide le cache de ce schema et relit son niveau (P-12). */
+  async refreshSchema(schema: string): Promise<void> {
+    if (!this.connection) {
+      return;
+    }
+    try {
+      this.catalogStatus = await this._options.api.refreshSchemaCatalog(
+        this.connection,
+        schema
+      );
+    } catch (error) {
+      this.catalogStatusError = toApiError(error);
+      this._emit();
+      return;
+    }
+    bumpCatalogGeneration();
+    await this.refresh(idSchema(schema));
+    void this.loadCatalogStatus();
+  }
+
+  // ------------------------------------------------------------------ chargement
+  private _current(epoch: number): boolean {
+    return epoch === this._epoch;
+  }
+
+  private async _loadRoot(): Promise<void> {
+    const epoch = this._epoch;
+    const connection = this.connection;
+    this.rootStatus = 'loading';
+    this.rootError = null;
+    this._emit();
+    try {
+      const schemas = await this._options.api.listSchemas(
+        connection,
+        this._options.includeSystem
+      );
+      if (!this._current(epoch)) {
+        return;
+      }
+      const ids: string[] = [];
+      const kept = new Map(this.nodes);
+      this.nodes.clear();
+      for (const schema of schemas) {
+        const id = idSchema(schema);
+        ids.push(id);
+        const existing = kept.get(id);
+        if (existing) {
+          this._adoptSubtree(existing, kept);
+        } else {
+          this.nodes.set(
+            id,
+            blank(id, 'schema', schema, { connection, schema }, null)
+          );
+        }
+      }
+      this.rootChildren = ids;
+      this.rootStatus = 'loaded';
+      if (this.selectedId && !this.nodes.has(this.selectedId)) {
+        this.selectedId = null;
+      }
+      // Le schema auquel le filtre est limite a disparu : retour a « tous les schemas ».
+      if (
+        this.filterSchema !== null &&
+        !this.nodes.has(idSchema(this.filterSchema))
+      ) {
+        this.filterSchema = null;
+      }
+    } catch (error) {
+      if (!this._current(epoch)) {
+        return;
+      }
+      this.rootStatus = 'error';
+      this.rootError = toApiError(error);
+    }
+    this._emit();
+  }
+
+  private _adoptSubtree(node: ITreeNode, from: Map<string, ITreeNode>): void {
+    this.nodes.set(node.id, node);
+    for (const child of node.childIds) {
+      const c = from.get(child);
+      if (c) {
+        this._adoptSubtree(c, from);
+      }
+    }
+  }
+
+  /** Ouvre ou ferme un noeud ; charge a la premiere ouverture seulement. */
+  /** Replie tous les nœuds ouverts, sans appel réseau ni effacement (EXG-L3-16). */
+  collapseAll(): void {
+    for (const node of this.nodes.values()) {
+      node.expanded = false;
+    }
+    this._emit();
+  }
+
+  async toggle(id: string): Promise<void> {
+    const node = this.nodes.get(id);
+    if (!node || node.type === 'column') {
+      return;
+    }
+    if (node.type === 'more') {
+      await this.loadMore(node.path.schema as string);
+      return;
+    }
+    if (node.expanded) {
+      node.expanded = false;
+      this._emit();
+      return;
+    }
+    node.expanded = true;
+    this._emit();
+    if (node.status === 'idle') {
+      await this._load(node);
+    }
+  }
+
+  async expand(id: string): Promise<void> {
+    const node = this.nodes.get(id);
+    if (node && !node.expanded) {
+      await this.toggle(id);
+    }
+  }
+
+  private async _load(node: ITreeNode): Promise<void> {
+    if (node.type === 'schema') {
+      await this._loadSchema(node, 0, 1);
+    } else if (node.type === 'table' || node.type === 'view') {
+      await this._loadColumns(node);
+    }
+  }
+
+  /** Charge `pages` pages a partir de `offset` (reprise apres actualisation). */
+  private async _loadSchema(
+    node: ITreeNode,
+    offset: number,
+    pages: number
+  ): Promise<void> {
+    const epoch = this._epoch;
+    const { connection, schema } = node.path;
+    node.status = 'loading';
+    node.error = null;
+    this._emit();
+    try {
+      let fetched: IObjectItem[] = [];
+      let hasMore = true;
+      let next = offset;
+      for (let i = 0; i < pages && hasMore; i++) {
+        const page = await this._options.api.listObjects(
+          connection,
+          schema as string,
+          { offset: next, limit: this._options.pageSize }
+        );
+        if (!this._current(epoch)) {
+          return;
+        }
+        fetched = fetched.concat(page.items);
+        hasMore = page.hasMore;
+        next += page.items.length;
+      }
+      this._applyObjects(
+        node,
+        offset === 0 ? fetched : node.objects.concat(fetched)
+      );
+      node.hasMore = hasMore;
+      node.status = 'loaded';
+      this._rebuildSchema(node);
+    } catch (error) {
+      if (!this._current(epoch)) {
+        return;
+      }
+      node.status = 'error';
+      node.error = toApiError(error);
+    }
+    this._emit();
+  }
+
+  private _applyObjects(node: ITreeNode, objects: IObjectItem[]): void {
+    const seen = new Set<string>();
+    node.objects = objects.filter(o => {
+      const key = `${o.kind}:${o.name}`;
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    });
+  }
+
+  private _rebuildSchema(node: ITreeNode): void {
+    const schema = node.path.schema as string;
+    const connection = node.path.connection;
+    const old = node.childIds;
+    node.childIds = [];
+    node.empty = node.objects.length === 0;
+    const groups: [ObjectKind, string][] = [
+      ['table', labels.groupTables],
+      ['view', labels.groupViews]
+    ];
+    for (const [kind, label] of groups) {
+      const items = node.objects.filter(o => o.kind === kind);
+      if (items.length === 0) {
+        continue;
+      }
+      const gid = idGroup(schema, kind);
+      let group = this.nodes.get(gid);
+      if (!group) {
+        group = blank(
+          gid,
+          'group',
+          label,
+          { connection, schema, kind },
+          node.id
+        );
+        group.expanded = true;
+        group.status = 'loaded';
+        this.nodes.set(gid, group);
+      }
+      group.secondary = String(items.length);
+      group.childIds = items.map(item => {
+        const oid = idObject(schema, kind, item.name);
+        if (!this.nodes.has(oid)) {
+          const n = blank(
+            oid,
+            kind,
+            item.name,
+            { connection, schema, object: item.name, kind },
+            gid
+          );
+          if (item.comment) {
+            n.secondary = item.comment;
+          }
+          this.nodes.set(oid, n);
+        }
+        return oid;
+      });
+      node.childIds.push(gid);
+    }
+    // supprime les noeuds orphelins (objets disparus)
+    for (const id of old) {
+      if (!node.childIds.includes(id) && id !== idMore(schema)) {
+        this._removeSubtree(id);
+      }
+    }
+    for (const [, group] of Array.from(this.nodes).filter(([k]) =>
+      k.startsWith(`g:${schema}:`)
+    )) {
+      const keep = new Set(group.childIds);
+      for (const id of Array.from(this.nodes.keys())) {
+        const n = this.nodes.get(id);
+        if (n && n.parentId === group.id && !keep.has(id)) {
+          this._removeSubtree(id);
+        }
+      }
+    }
+    if (node.hasMore) {
+      const mid = idMore(schema);
+      if (!this.nodes.has(mid)) {
+        const more = blank(
+          mid,
+          'more',
+          labels.loadMore,
+          { connection, schema },
+          node.id
+        );
+        more.status = 'loaded';
+        this.nodes.set(mid, more);
+      }
+      this.nodes.get(mid)!.status = 'loaded';
+      node.childIds.push(mid);
+    } else {
+      this._removeSubtree(idMore(schema));
+    }
+  }
+
+  private _removeSubtree(id: string): void {
+    const n = this.nodes.get(id);
+    if (!n) {
+      return;
+    }
+    n.childIds.forEach(c => this._removeSubtree(c));
+    this.nodes.delete(id);
+    if (this.selectedId === id) {
+      this.selectedId = null;
+    }
+  }
+
+  /** « Charger plus » d'un schema : page suivante (EXG-L3-04). */
+  async loadMore(schema: string): Promise<void> {
+    const node = this.nodes.get(idSchema(schema));
+    const more = this.nodes.get(idMore(schema));
+    if (
+      !node ||
+      !node.hasMore ||
+      node.status === 'loading' ||
+      more?.status === 'loading'
+    ) {
+      return;
+    }
+    const epoch = this._epoch;
+    if (more) {
+      more.status = 'loading';
+      this._emit();
+    }
+    try {
+      const page = await this._options.api.listObjects(
+        node.path.connection,
+        schema,
+        { offset: node.objects.length, limit: this._options.pageSize }
+      );
+      if (!this._current(epoch)) {
+        return;
+      }
+      this._applyObjects(node, node.objects.concat(page.items));
+      node.hasMore = page.hasMore;
+      this._rebuildSchema(node);
+    } catch (error) {
+      if (!this._current(epoch)) {
+        return;
+      }
+      if (more) {
+        more.status = 'error';
+        more.error = toApiError(error);
+      }
+    }
+    this._emit();
+  }
+
+  private async _loadColumns(node: ITreeNode): Promise<void> {
+    const epoch = this._epoch;
+    const { connection, schema, object } = node.path;
+    node.status = 'loading';
+    node.error = null;
+    this._emit();
+    try {
+      const columns: IColumn[] = await this._options.api.listColumns(
+        connection,
+        schema as string,
+        object as string
+      );
+      if (!this._current(epoch)) {
+        return;
+      }
+      for (const old of node.childIds) {
+        this.nodes.delete(old);
+      }
+      node.childIds = columns.map(col => {
+        const cid = `c:${node.id}:${col.position}:${col.name}`;
+        const c = blank(
+          cid,
+          'column',
+          col.name,
+          { ...node.path, column: col.name },
+          node.id
+        );
+        c.secondary = col.nullable ? `${col.type}` : `${col.type} NOT NULL`;
+        c.status = 'loaded';
+        this.nodes.set(cid, c);
+        return cid;
+      });
+      node.empty = columns.length === 0;
+      node.status = 'loaded';
+    } catch (error) {
+      if (!this._current(epoch)) {
+        return;
+      }
+      node.status = 'error';
+      node.error = toApiError(error);
+    }
+    this._emit();
+  }
+
+  // ------------------------------------------------------------------ erreurs
+  /** Relance le chargement en erreur d'un noeud (ou la racine si `id` est null). */
+  async retry(id: string | null): Promise<void> {
+    if (id === null) {
+      if (this.connection) {
+        await this._loadRoot();
+      } else {
+        await this.init();
+      }
+      return;
+    }
+    const node = this.nodes.get(id);
+    if (!node) {
+      return;
+    }
+    if (node.type === 'more') {
+      await this.loadMore(node.path.schema as string);
+    } else if (node.type === 'schema' && node.objects.length > 0) {
+      await this._loadSchema(node, node.objects.length, 1);
+    } else {
+      await this._load(node);
+    }
+  }
+
+  /** « Reconnecter » : ferme la session puis relance (EXG-L3-07). */
+  async reconnect(id: string | null): Promise<void> {
+    if (!this.connection) {
+      return;
+    }
+    try {
+      await this._options.api.closeConnection(this.connection);
+    } catch {
+      // la fermeture est au mieux : on retente quand meme
+    }
+    await this.retry(id);
+  }
+
+  get canAuthenticate(): boolean {
+    return !!this._options.authenticate;
+  }
+
+  /** « S'authentifier » : boite login/mot de passe puis relance du niveau en erreur (lot 14). */
+  async authenticate(id: string | null): Promise<void> {
+    if (!this.connection || !this._options.authenticate) {
+      return;
+    }
+    if (await this._options.authenticate(this.connection)) {
+      await this.retry(id);
+    }
+  }
+
+  // ------------------------------------------------------------------ actualisation
+  /** Recharge un niveau en gardant l'etat ouvert des noeuds (EXG-L3-06). */
+  async refresh(id: string | null = this.selectedId): Promise<void> {
+    let node = id ? this.nodes.get(id) : undefined;
+    while (
+      node &&
+      node.type !== 'schema' &&
+      node.type !== 'table' &&
+      node.type !== 'view'
+    ) {
+      node = node.parentId ? this.nodes.get(node.parentId) : undefined;
+    }
+    if (!node) {
+      if (this.connection) {
+        await this._loadRoot();
+      }
+      return;
+    }
+    if (node.type === 'schema') {
+      const pages = Math.max(
+        1,
+        Math.ceil(node.objects.length / this._options.pageSize)
+      );
+      await this._loadSchema(node, 0, pages);
+    } else {
+      await this._loadColumns(node);
+    }
+  }
+
+  /**
+   * Bouton d'actualisation (EXG-L3-06) : relit les schemas, puis recharge tous les schemas charges
+   * et toutes les tables et vues dont les colonnes sont chargees, en gardant l'etat ouvert.
+   */
+  async refreshAll(): Promise<void> {
+    if (!this.connection) {
+      return;
+    }
+    // ⟳ : le cache serveur du catalogue est jeté et relu, puis l'arbre (P-12).
+    try {
+      await this._options.api.refreshCatalog(this.connection);
+    } catch {
+      // le rechargement de l'arbre montrera l'erreur éventuelle
+    }
+    bumpCatalogGeneration();
+    await this._loadRoot();
+    void this.loadCatalogStatus();
+    if (this.rootStatus === 'loaded') {
+      const schemas = this.rootChildren
+        .map(id => this.nodes.get(id))
+        .filter((n): n is ITreeNode => !!n && n.status === 'loaded');
+      for (const schema of schemas) {
+        const pages = Math.max(
+          1,
+          Math.ceil(schema.objects.length / this._options.pageSize)
+        );
+        await this._loadSchema(schema, 0, pages);
+      }
+      const loaded = Array.from(this.nodes.values()).filter(
+        n => (n.type === 'table' || n.type === 'view') && n.status === 'loaded'
+      );
+      for (const node of loaded) {
+        if (this.nodes.has(node.id)) {
+          await this._loadColumns(node);
+        }
+      }
+    }
+    this._refreshed.forEach(l => l());
+    this._emit();
+  }
+
+  /** Abonnement aux actualisations (vide les caches d'auto-completion, EXG-L3-06). */
+  onRefreshed(listener: () => void): () => void {
+    this._refreshed.add(listener);
+    return () => this._refreshed.delete(listener);
+  }
+
+  // ------------------------------------------------------------------ portee et contexte
+  get scope(): IFilterScope {
+    return scopeOf(this.scopeKind);
+  }
+
+  setScopeKind(kind: ScopeKind): void {
+    this.scopeKind = kind;
+    this._refilter();
+  }
+
+  /** Schema auquel le filtre est limite, ou null pour tous les schemas (EXG-L3-11). */
+  contextSchema(): string | null {
+    const schema = this.filterSchema;
+    return schema !== null && this.nodes.has(idSchema(schema)) ? schema : null;
+  }
+
+  /** Limite le filtre a `schema` (double-clic sur un schema) ; `null` le retire (la croix). */
+  setFilterSchema(schema: string | null): void {
+    if (schema !== null && !this.nodes.has(idSchema(schema))) {
+      return;
+    }
+    this.filterSchema = schema;
+    this._refilter();
+  }
+
+  private _refilter(): void {
+    this.setFilter(this.filterText);
+  }
+
+  // ------------------------------------------------------------------ recherche
+  get filtering(): boolean {
+    return this.filterText.trim().length > 0;
+  }
+
+  /** Saisie de la zone de recherche : filtre local immediat, serveur apres attente. */
+  setFilter(text: string): void {
+    this.filterText = text;
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+    }
+    this._searchSeq++;
+    this.searchResults = [];
+    this.columnResults = [];
+    this.searchError = null;
+    this.searchStatus = 'idle';
+    this.columnsOverflow = false;
+    this.loadCapped = false;
+    const min = this._options.minSearchLength ?? 2;
+    const ctx = this.filtering ? this.contextSchema() : null;
+    const { tables, views, columns } = this.scope;
+    const serverScope = tables || views || columns;
+    if (!this.connection || !this.filtering) {
+      this._emit();
+      return;
+    }
+    if (ctx && serverScope) {
+      void this.loadAll(ctx);
+    }
+    this._emit();
+    if (text.trim().length < min || !serverScope) {
+      return;
+    }
+    // Avec contexte, seule la portee colonnes interroge le serveur.
+    if (ctx && !columns) {
+      return;
+    }
+    const seq = this._searchSeq;
+    this._searchTimer = setTimeout(
+      () => void this._runSearch(text.trim(), seq),
+      this._options.searchDelayMs ?? 300
+    );
+  }
+
+  clearSearch(): void {
+    this.setFilter('');
+  }
+
+  /** Relance la recherche serveur apres une erreur (EXG-L3-15). */
+  retrySearch(): void {
+    this.setFilter(this.filterText);
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+      void this._runSearch(this.filterText.trim(), this._searchSeq);
+    }
+  }
+
+  private async _runSearch(q: string, seq: number): Promise<void> {
+    const epoch = this._epoch;
+    const ctx = this.contextSchema();
+    const stale = () => seq !== this._searchSeq || !this._current(epoch);
+    const { api, searchLimit, includeSystem } = this._options;
+    const limit = searchLimit ?? 100;
+    this.searchStatus = 'loading';
+    this._emit();
+    try {
+      if (ctx) {
+        const hits = await api.searchColumns(
+          this.connection,
+          q,
+          MAX_CONTEXT_COLUMN_HITS,
+          ctx,
+          includeSystem
+        );
+        if (stale()) {
+          return;
+        }
+        this.columnResults = hits;
+        await this._expandColumnHits(ctx, seq);
+        if (stale()) {
+          return;
+        }
+      } else {
+        const [objects, columns] = await Promise.all([
+          this.scope.tables || this.scope.views
+            ? api.search(this.connection, q, limit, includeSystem)
+            : Promise.resolve([] as ISearchItem[]),
+          this.scope.columns
+            ? api.searchColumns(this.connection, q, limit, null, includeSystem)
+            : Promise.resolve([] as IColumnSearchItem[])
+        ]);
+        if (stale()) {
+          return;
+        }
+        this.searchResults = objects.filter(o =>
+          o.kind === 'table' ? this.scope.tables : this.scope.views
+        );
+        this.columnResults = columns;
+      }
+      this.searchStatus = 'done';
+    } catch (error) {
+      if (stale()) {
+        return;
+      }
+      this.searchResults = [];
+      this.columnResults = [];
+      this.searchError = toApiError(error);
+      this.searchStatus = 'error';
+    }
+    this._emit();
+  }
+
+  /** Charge les colonnes des tables concernees (30 au plus) pour les deplier (EXG-L3-13). */
+  private async _expandColumnHits(schema: string, seq: number): Promise<void> {
+    await this.loadAll(schema);
+    if (seq !== this._searchSeq) {
+      return;
+    }
+    const keys = Array.from(
+      new Set(this.columnResults.map(h => `${h.kind}\u0000${h.object}`))
+    );
+    this.columnsOverflow = keys.length > MAX_AUTO_EXPANDED_TABLES;
+    const nodes = keys
+      .slice(0, MAX_AUTO_EXPANDED_TABLES)
+      .map(k => {
+        const [kind, name] = k.split('\u0000');
+        return this.nodes.get(idObject(schema, kind as ObjectKind, name));
+      })
+      .filter((n): n is ITreeNode => !!n);
+    await Promise.all(
+      nodes.map(async n => {
+        n.expanded = true;
+        if (n.status === 'idle') {
+          await this._loadColumns(n);
+        }
+      })
+    );
+  }
+
+  /** Charge un schema en entier (toutes les pages, plafond 20 000) pour le filtrer (EXG-L3-12). */
+  async loadAll(schema: string): Promise<void> {
+    const node = this.nodes.get(idSchema(schema));
+    if (!node || this.loadingAll === schema) {
+      return;
+    }
+    const epoch = this._epoch;
+    this.loadingAll = schema;
+    try {
+      if (node.status === 'idle') {
+        node.expanded = true;
+        await this._loadSchema(node, 0, 1);
+      }
+      while (
+        this._current(epoch) &&
+        node.status === 'loaded' &&
+        node.hasMore &&
+        node.objects.length < MAX_SCHEMA_OBJECTS &&
+        this.nodes.get(idMore(schema))?.status !== 'error'
+      ) {
+        await this.loadMore(schema);
+        this._emit();
+      }
+      this.loadCapped =
+        node.hasMore && node.objects.length >= MAX_SCHEMA_OBJECTS;
+    } finally {
+      if (this.loadingAll === schema) {
+        this.loadingAll = null;
+      }
+      this._emit();
+    }
+  }
+
+  /** Deplie l'arbre jusqu'a un resultat global et le selectionne (EXG-L3-05). */
+  async reveal(item: ISearchItem): Promise<void> {
+    const schema = this.nodes.get(idSchema(item.schema));
+    if (!schema) {
+      return;
+    }
+    this.clearSearch();
+    schema.expanded = true;
+    if (schema.status === 'idle') {
+      await this._loadSchema(schema, 0, 1);
+    }
+    const target = idObject(item.schema, item.kind, item.name);
+    while (!this.nodes.has(target) && schema.hasMore) {
+      await this.loadMore(item.schema);
+    }
+    const node = this.nodes.get(target);
+    if (!node) {
+      return;
+    }
+    for (let p = node.parentId; p; p = this.nodes.get(p)?.parentId ?? null) {
+      const parent = this.nodes.get(p);
+      if (parent) {
+        parent.expanded = true;
+      }
+    }
+    this.selectedId = target;
+    this._emit();
+  }
+
+  // ------------------------------------------------------------------ vue aplatie
+  /** Le noeud correspond-il au texte selon la portee cochee ? (EXG-L3-05) */
+  private _matches(node: ITreeNode, ctx: string | null): boolean {
+    const needle = this.filterText.trim().toLowerCase();
+    const hit = node.label.toLowerCase().includes(needle);
+    switch (node.type) {
+      case 'schema':
+        return this.scope.schemas && !ctx && hit;
+      case 'table':
+      case 'view':
+        return (
+          ((node.type === 'table' ? this.scope.tables : this.scope.views) &&
+            hit) ||
+          (this.scope.columns && ctx !== null && this._isColumnHit(node))
+        );
+      case 'column':
+        return this.scope.columns && hit;
+      default:
+        return false;
+    }
+  }
+
+  /** Table ou vue contenant une colonne trouvee par le serveur (contexte de schema). */
+  private _isColumnHit(node: ITreeNode): boolean {
+    return this.columnResults.some(
+      h =>
+        h.schema === node.path.schema &&
+        h.object === node.path.object &&
+        h.kind === node.path.kind
+    );
+  }
+
+  private _hasMatch(node: ITreeNode, ctx: string | null): boolean {
+    if (this._matches(node, ctx)) {
+      return true;
+    }
+    return node.childIds.some(c => {
+      const child = this.nodes.get(c);
+      return child ? this._hasMatch(child, ctx) : false;
+    });
+  }
+
+  /** Noeuds visibles, dans l'ordre d'affichage (filtre local applique). */
+  visibleNodes(): IVisibleNode[] {
+    const filtering = this.filtering;
+    const ctx = filtering ? this.contextSchema() : null;
+    const out: IVisibleNode[] = [];
+    const walk = (ids: string[], level: number): void => {
+      for (const id of ids) {
+        const node = this.nodes.get(id);
+        if (!node) {
+          continue;
+        }
+        if (filtering) {
+          if (ctx && level === 1) {
+            if (node.id !== idSchema(ctx)) {
+              continue;
+            }
+          } else if (node.type !== 'more' && !this._hasMatch(node, ctx)) {
+            continue;
+          }
+        }
+        out.push({ node, level });
+        const open = node.expanded || (filtering && node.childIds.length > 0);
+        if (open && node.childIds.length > 0) {
+          walk(node.childIds, level + 1);
+        }
+      }
+    };
+    walk(this.rootChildren, 1);
+    return out;
+  }
+
+  isExpandable(node: ITreeNode): boolean {
+    return node.type !== 'column' && node.type !== 'more';
+  }
+
+  select(id: string | null): void {
+    this.selectedId = id;
+    this.selectedIds = id ? [id] : [];
+    this._emit();
+  }
+
+  private _sameTable(
+    a: ITreeNode | undefined,
+    b: ITreeNode | undefined
+  ): boolean {
+    return (
+      !!a &&
+      !!b &&
+      a.type === 'column' &&
+      b.type === 'column' &&
+      a.parentId === b.parentId
+    );
+  }
+
+  /** Ctrl/Cmd+clic : ajoute ou retire une colonne de la meme table (sinon remplace). */
+  toggleSelect(id: string): void {
+    const node = this.nodes.get(id);
+    const anchor = this.selectedId
+      ? this.nodes.get(this.selectedId)
+      : undefined;
+    if (!this._sameTable(node, anchor)) {
+      this.select(id);
+      return;
+    }
+    if (this.selectedIds.includes(id)) {
+      this.selectedIds = this.selectedIds.filter(i => i !== id);
+      if (this.selectedIds.length === 0) {
+        this.selectedIds = [id];
+      }
+      this.selectedId = this.selectedIds[this.selectedIds.length - 1];
+    } else {
+      this.selectedIds = [...this.selectedIds, id];
+      this.selectedId = id;
+    }
+    this._emit();
+  }
+
+  /** Maj+clic : toutes les colonnes entre la selection et `id` (meme table), sinon remplace. */
+  selectRange(id: string): void {
+    const node = this.nodes.get(id);
+    const anchor = this.selectedId
+      ? this.nodes.get(this.selectedId)
+      : undefined;
+    if (!node || !this._sameTable(node, anchor)) {
+      this.select(id);
+      return;
+    }
+    const siblings = this.nodes.get(node.parentId as string)!.childIds;
+    const a = siblings.indexOf((anchor as ITreeNode).id);
+    const b = siblings.indexOf(id);
+    this.selectedIds = siblings.slice(Math.min(a, b), Math.max(a, b) + 1);
+    this.selectedId = id;
+    this._emit();
+  }
+
+  /** Noeuds selectionnes, dans l'ordre d'affichage (donc de position pour les colonnes). */
+  selectedNodes(): ITreeNode[] {
+    const chosen = new Set(this.selectedIds);
+    return this.visibleNodes()
+      .map(v => v.node)
+      .filter(n => chosen.has(n.id));
+  }
+
+  // ------------------------------------------------------------------ clavier
+  /** Gere une touche de navigation ; renvoie true si elle a ete consommee (EXG-L3-09). */
+  async handleKey(key: string): Promise<boolean> {
+    const visible = this.visibleNodes();
+    if (visible.length === 0) {
+      return false;
+    }
+    let index = visible.findIndex(v => v.node.id === this.selectedId);
+    const current = index >= 0 ? visible[index].node : null;
+    switch (key) {
+      case 'ArrowDown':
+        this.select(visible[Math.min(index + 1, visible.length - 1)].node.id);
+        return true;
+      case 'ArrowUp':
+        index = index < 0 ? 0 : Math.max(index - 1, 0);
+        this.select(visible[index].node.id);
+        return true;
+      case 'Home':
+        this.select(visible[0].node.id);
+        return true;
+      case 'End':
+        this.select(visible[visible.length - 1].node.id);
+        return true;
+      case 'ArrowRight':
+        if (!current || !this.isExpandable(current)) {
+          return !!current;
+        }
+        if (!current.expanded) {
+          await this.toggle(current.id);
+        } else if (current.childIds.length > 0) {
+          this.select(current.childIds[0]);
+        }
+        return true;
+      case 'ArrowLeft':
+        if (!current) {
+          return false;
+        }
+        if (current.expanded && this.isExpandable(current)) {
+          await this.toggle(current.id);
+        } else if (current.parentId) {
+          this.select(current.parentId);
+        }
+        return true;
+      case 'Enter':
+      case ' ':
+        if (!current) {
+          return false;
+        }
+        await this.activate(current.id);
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /** Action par defaut (Entree / double-clic) : ouvre/ferme, ou notifie les actions des lots 4+. */
+  async activate(id: string): Promise<void> {
+    const node = this.nodes.get(id);
+    if (!node) {
+      return;
+    }
+    if (node.status === 'error' && node.type !== 'more') {
+      await this.retry(id);
+      return;
+    }
+    if (this.isExpandable(node) || node.type === 'more') {
+      await this.toggle(id);
+    }
+    this._activated.forEach(l => l(node));
+  }
+
+  dispose(): void {
+    if (this._searchTimer) {
+      clearTimeout(this._searchTimer);
+    }
+    this._listeners.clear();
+    this._activated.clear();
+    this._doubleClicked.clear();
+    this._sqlRequested.clear();
+    this._refreshed.clear();
+    this._epoch++;
+  }
+}
+
+export { ROOT as ROOT_ID };

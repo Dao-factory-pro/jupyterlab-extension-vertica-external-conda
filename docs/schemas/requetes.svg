@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Comment une requête est exécutée</title>
+<desc id="d">Aperçu et statistiques passent par un SQL construit par le serveur ; l'éditeur exécute le SQL saisi, en lecture seule, ou avec confirmation pour une modification.</desc>
+<defs><marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/></marker></defs>
+<rect width="1000" height="600" fill="#ffffff"/>
+<text x="500" y="30" font-size="18" fill="#1f2937" text-anchor="middle" font-weight="700">Comment une requête est exécutée</text>
+<rect x="20" y="55" width="460" height="400" rx="12" fill="#dbeafe" fill-opacity="0.45" stroke="#2563eb" stroke-width="1.2"/>
+<text x="34" y="77" font-size="13" fill="#2563eb" text-anchor="start" font-weight="700">Aperçu, statistiques, SELECT généré</text>
+<rect x="40" y="95" width="420" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="250" y="115" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Le navigateur envoie une intention</text>
+<text x="250" y="132" font-size="12" fill="#4b5563" text-anchor="middle">« aperçu de s.t, 100 lignes »</text>
+<rect x="40" y="175" width="420" height="70" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="250" y="196.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Le serveur construit le SQL</text>
+<text x="250" y="213.5" font-size="12" fill="#4b5563" text-anchor="middle">noms revalidés dans le catalogue,</text>
+<text x="250" y="230.5" font-size="12" fill="#4b5563" text-anchor="middle">quotés ; valeurs en paramètres liés</text>
+<rect x="40" y="275" width="420" height="70" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="250" y="296.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Exécution bornée et annulable</text>
+<text x="250" y="313.5" font-size="12" fill="#4b5563" text-anchor="middle">limite de lignes et de temps (côté serveur aussi),</text>
+<text x="250" y="330.5" font-size="12" fill="#4b5563" text-anchor="middle">une requête à la fois par voie ; le catalogue a la sienne</text>
+<rect x="40" y="375" width="420" height="56" rx="8" fill="#dcfce7" fill-opacity="1" stroke="#16a34a" stroke-width="1.5"/>
+<text x="250" y="398" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Session en lecture seule</text>
+<text x="250" y="415" font-size="12" fill="#4b5563" text-anchor="middle">SET SESSION … READ ONLY</text>
+<path d="M 250 145 L 250 175" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 250 245 L 250 275" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 250 345 L 250 375" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<rect x="520" y="55" width="460" height="400" rx="12" fill="#fef3c7" fill-opacity="0.45" stroke="#d97706" stroke-width="1.2"/>
+<text x="534" y="77" font-size="13" fill="#d97706" text-anchor="start" font-weight="700">Éditeur SQL</text>
+<rect x="540" y="95" width="420" height="50" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="750" y="115" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Une ou plusieurs requêtes séparées par « ; »</text>
+<text x="750" y="132" font-size="12" fill="#4b5563" text-anchor="middle">Ctrl+Entrée : sélection, sinon requête du curseur</text>
+<rect x="540" y="175" width="420" height="56" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="750" y="198" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Analyse : lecture ou modification ?</text>
+<text x="750" y="215" font-size="12" fill="#4b5563" text-anchor="middle">une seule instruction par exécution</text>
+<path d="M 750 145 L 750 175" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<rect x="540" y="275" width="200" height="70" rx="8" fill="#dcfce7" fill-opacity="1" stroke="#16a34a" stroke-width="1.5"/>
+<text x="640" y="296.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Lecture</text>
+<text x="640" y="313.5" font-size="12" fill="#4b5563" text-anchor="middle">session en lecture seule</text>
+<text x="640" y="330.5" font-size="12" fill="#4b5563" text-anchor="middle">même bornes que l'aperçu</text>
+<rect x="760" y="275" width="200" height="70" rx="8" fill="#fee2e2" fill-opacity="1" stroke="#dc2626" stroke-width="1.5"/>
+<text x="860" y="296.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Modification</text>
+<text x="860" y="313.5" font-size="12" fill="#4b5563" text-anchor="middle">confirmation à chaque fois</text>
+<text x="860" y="330.5" font-size="12" fill="#4b5563" text-anchor="middle">session d'écriture distincte</text>
+<path d="M 750 231 L 640 275" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 750 231 L 860 275" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<rect x="540" y="375" width="420" height="56" rx="8" fill="#f3f4f6" fill-opacity="1" stroke="#6b7280" stroke-width="1.5"/>
+<text x="750" y="398" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Interdiction possible</text>
+<text x="750" y="415" font-size="12" fill="#4b5563" text-anchor="middle">VEXP_SQL_ALLOW_WRITE=0 : lecture seule stricte</text>
+<path d="M 860 345 L 860 375" fill="none" stroke="#374151" stroke-width="1.6" stroke-dasharray="6 4" marker-end="url(#fleche)"/>
+<rect x="20" y="485" width="960" height="90" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<text x="500" y="516.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Résultat</text>
+<text x="500" y="533.5" font-size="12" fill="#4b5563" text-anchor="middle">tableau avec filtre et tri sur les lignes chargées (l'échantillon) ; statistiques ; export CSV ;</text>
+<text x="500" y="550.5" font-size="12" fill="#4b5563" text-anchor="middle">scripts .sql et historique (texte seulement) écrits dans le répertoire courant du serveur</text>
+<path d="M 250 455 L 250 485" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+<path d="M 750 455 L 750 485" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
+</svg>

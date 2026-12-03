@@ -1,0 +1,490 @@
+"""Routes REST de l'extension (prefixe /vertica-explorer/api)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any
+
+import tornado
+from jupyter_server.base.handlers import APIHandler
+from jupyter_server.utils import url_path_join
+
+from ._version import __version__
+from .auth import Authenticator, env_login
+from .catalog import DEFAULT_PAGE_SIZE, Catalog
+from .connections import ConnectionManager
+from .errors import ExplorerError
+from .execution import Executor
+from .i18n import LANGUAGE_HEADER, translate
+from .limits import Limits
+from .preview import PreviewService
+from .sqlrun import SqlService
+from .stats import StatsService
+
+LOG = logging.getLogger("jupyterlab_vertica_explorer")
+
+API_PREFIX = ("vertica-explorer", "api")
+SETTINGS_KEY = "vertica_explorer"
+
+# Valeurs par defaut de schema/plugin.json (le serveur applique ses propres plafonds).
+TEST_TIMEOUT_SECONDS = 30
+
+
+class ExplorerState:
+    """Services partages, stockes dans ``web_app.settings``."""
+
+    def __init__(
+        self,
+        manager: ConnectionManager | None = None,
+        limits: Limits | None = None,
+        authenticator: Authenticator | None = None,
+    ) -> None:
+        self.manager = manager or ConnectionManager()
+        self.authenticator = authenticator or Authenticator(_vertica_connect)
+        self.executor = Executor(self.manager)
+        self.catalog = Catalog(self.executor)
+        self.limits = limits or Limits.from_env()
+        self.preview = PreviewService(self.catalog, self.executor, self.limits)
+        self.stats = StatsService(self.catalog, self.executor, self.limits)
+        self.sql = SqlService(self.executor, self.stats, self.limits)
+
+
+class ExplorerHandler(APIHandler):
+    """Base : reponses JSON et erreurs au format commun."""
+
+    @property
+    def state(self) -> ExplorerState:
+        state: ExplorerState = self.settings[SETTINGS_KEY]
+        return state
+
+    @property
+    def language(self) -> str | None:
+        """Langue demandee par le navigateur (``en`` ou ``fr``), ou ``None``."""
+        return self.request.headers.get(LANGUAGE_HEADER)
+
+    def write_error(self, status_code: int, **kwargs: Any) -> None:
+        exc = kwargs.get("exc_info", (None, None, None))[1]
+        if isinstance(exc, ExplorerError):
+            self.set_status(exc.status)
+            body = exc.to_dict()
+            body["message"] = translate(body["message"], self.language)
+            self.finish(json.dumps(body))
+            return
+        super().write_error(status_code, **kwargs)
+
+
+class HealthHandler(ExplorerHandler):
+    # Le decorateur est obligatoire sur chaque verbe : 403 si non authentifie.
+    @tornado.web.authenticated
+    def get(self) -> None:
+        self.finish(json.dumps({"status": "ok", "version": __version__}))
+
+
+def _int_arg(handler: ExplorerHandler, name: str, default: int) -> int:
+    raw = handler.get_query_argument(name, "")
+    if raw == "":
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        raise ExplorerError("INVALID_REQUEST", f"Paramètre {name} invalide : {raw}", "") from None
+
+
+def _connection_arg(handler: ExplorerHandler) -> str:
+    name = handler.get_query_argument("connection", "")
+    if not name:
+        raise ExplorerError("INVALID_REQUEST", "Paramètre connection manquant.", "")
+    return name
+
+
+def _bool_arg(handler: ExplorerHandler, name: str) -> bool:
+    return handler.get_query_argument(name, "false").lower() in ("1", "true", "yes")
+
+
+class SchemasHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        result = await self.state.catalog.schemas(
+            _connection_arg(self), include_system=_bool_arg(self, "includeSystem")
+        )
+        self.finish(json.dumps(result))
+
+
+class ObjectsHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def get(self, schema: str) -> None:
+        result = await self.state.catalog.objects(
+            _connection_arg(self),
+            schema,
+            kind=self.get_query_argument("kind", "all"),  # type: ignore[arg-type]
+            q=self.get_query_argument("q", ""),
+            offset=_int_arg(self, "offset", 0),
+            limit=_int_arg(self, "limit", DEFAULT_PAGE_SIZE),
+        )
+        self.finish(json.dumps(result))
+
+
+class ColumnsHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def get(self, schema: str, name: str) -> None:
+        result = await self.state.catalog.columns(_connection_arg(self), schema, name)
+        self.finish(json.dumps(result))
+
+
+def _string_field(body: dict[str, Any], key: str) -> str:
+    value = body.get(key)
+    if not isinstance(value, str) or value == "":
+        raise ExplorerError("INVALID_REQUEST", f"Champ {key} manquant ou invalide.", "")
+    return value
+
+
+class ObjectInfoHandler(ExplorerHandler):
+    """GET /objects/info : type et date de creation d'un objet (EXG-L2-11)."""
+
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        schema = self.get_query_argument("schema", "")
+        obj = self.get_query_argument("object", "")
+        if not schema or not obj:
+            raise ExplorerError("INVALID_REQUEST", "Paramètres schema et object requis.", "")
+        result = await self.state.catalog.object_info(_connection_arg(self), schema, obj)
+        self.finish(json.dumps(result))
+
+
+class ColumnSearchHandler(ExplorerHandler):
+    """GET /columns/search : colonnes dont le nom contient `q` (tables et vues, EXG-L2-09)."""
+
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        schema = self.get_query_argument("schema", "") or None
+        result = await self.state.catalog.search_columns(
+            _connection_arg(self),
+            self.get_query_argument("q", ""),
+            limit=_int_arg(self, "limit", 200),
+            schema=schema,
+            include_system=_bool_arg(self, "includeSystem"),
+        )
+        self.finish(json.dumps(result))
+
+
+class SelectSqlHandler(ExplorerHandler):
+    """POST /sql/select : genere un SELECT (aucun SQL libre n'est accepte, RT-02)."""
+
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        try:
+            body = json.loads(self.request.body or b"{}")
+        except ValueError:
+            raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
+        if not isinstance(body, dict):
+            raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
+        columns = body.get("columns", [])
+        if not isinstance(columns, list) or not all(isinstance(c, str) for c in columns):
+            raise ExplorerError("INVALID_REQUEST", "columns doit être une liste de chaînes.", "")
+        result = await self.state.catalog.select_sql(
+            _string_field(body, "connection"),
+            _string_field(body, "schema"),
+            _string_field(body, "object"),
+            columns,
+            body.get("limit"),
+        )
+        self.finish(json.dumps(result))
+
+
+class PreviewHandler(ExplorerHandler):
+    """POST /preview : apercu borne et annulable (aucun SQL du navigateur, RT-02)."""
+
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        try:
+            body = json.loads(self.request.body or b"{}")
+        except ValueError:
+            raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
+        if not isinstance(body, dict):
+            raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
+        service = self.state.preview
+        result = await service.preview(
+            _string_field(body, "connection"),
+            _string_field(body, "schema"),
+            _string_field(body, "object"),
+            body.get("rows", self.state.limits.preview_default_rows),
+            offset=body.get("offset"),
+            timeout_seconds=body.get("timeoutSeconds"),
+            execution_id=body.get("executionId"),
+        )
+        self.finish(json.dumps(result))
+
+
+class StatsHandler(ExplorerHandler):
+    """POST /stats : statistiques par colonne, echantillon ou table complete (confirmee)."""
+
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        try:
+            body = json.loads(self.request.body or b"{}")
+        except ValueError:
+            raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
+        if not isinstance(body, dict):
+            raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
+        columns = body.get("columns", [])
+        if not isinstance(columns, list) or not all(isinstance(c, str) for c in columns):
+            raise ExplorerError("INVALID_REQUEST", "columns doit être une liste de chaînes.", "")
+        result = await self.state.stats.compute(
+            _string_field(body, "connection"),
+            _string_field(body, "schema"),
+            _string_field(body, "object"),
+            columns=columns,
+            mode=body.get("mode", "sample"),
+            sample_rows=body.get("sampleRows"),
+            confirm=body.get("confirm", False),
+            timeout_seconds=body.get("timeoutSeconds"),
+            execution_id=body.get("executionId"),
+        )
+        self.finish(json.dumps(result))
+
+
+def _json_body(handler: ExplorerHandler) -> dict[str, Any]:
+    try:
+        body = json.loads(handler.request.body or b"{}")
+    except ValueError:
+        raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
+    if not isinstance(body, dict):
+        raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
+    return body
+
+
+class SqlRunHandler(ExplorerHandler):
+    """POST /sql/run : requete saisie par l'utilisateur (lot 8, exception RT-02)."""
+
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        body = _json_body(self)
+        result = await self.state.sql.run(
+            _string_field(body, "connection"),
+            body.get("sql"),
+            rows=body.get("rows"),
+            timeout_seconds=body.get("timeoutSeconds"),
+            execution_id=body.get("executionId"),
+            confirm_write=body.get("confirmWrite", False),
+        )
+        if result.get("message"):
+            result["message"] = translate(result["message"], self.language)
+        self.finish(json.dumps(result))
+
+
+class SqlStatsHandler(ExplorerHandler):
+    """POST /sql/stats : statistiques du resultat d'une lecture (table derivee)."""
+
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        body = _json_body(self)
+        result = await self.state.sql.stats(
+            _string_field(body, "connection"),
+            body.get("sql"),
+            mode=body.get("mode", "sample"),
+            sample_rows=body.get("sampleRows"),
+            confirm=body.get("confirm", False),
+            timeout_seconds=body.get("timeoutSeconds"),
+            execution_id=body.get("executionId"),
+        )
+        self.finish(json.dumps(result))
+
+
+class StatsEstimateHandler(ExplorerHandler):
+    """GET /stats/estimate : taille estimee de la table (null si indisponible)."""
+
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        schema = self.get_query_argument("schema", "")
+        obj = self.get_query_argument("object", "")
+        if not schema or not obj:
+            raise ExplorerError("INVALID_REQUEST", "Paramètres schema et object requis.", "")
+        result = await self.state.stats.estimate_rows(_connection_arg(self), schema, obj)
+        self.finish(json.dumps(result))
+
+
+class SearchHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        result = await self.state.catalog.search(
+            _connection_arg(self),
+            self.get_query_argument("q", ""),
+            limit=_int_arg(self, "limit", 100),
+            include_system=_bool_arg(self, "includeSystem"),
+        )
+        self.finish(json.dumps(result))
+
+
+class ConnectionsHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def get(self) -> None:
+        loop = asyncio.get_running_loop()
+        names = await loop.run_in_executor(
+            self.state.manager.pool, self.state.manager.list_connections
+        )
+        self.finish(json.dumps({"connections": names}))
+
+
+def _vertica_connect(options: dict[str, Any]) -> Any:
+    import vertica_python
+
+    return vertica_python.connect(**options)
+
+
+class AuthInfoHandler(ExplorerHandler):
+    """GET /connections/<nom>/auth-info?login=... : etat de l'authentification, sans secret."""
+
+    @tornado.web.authenticated
+    async def get(self, name: str) -> None:
+        from .connection_file import read_dsn
+
+        login = self.get_query_argument("login", "").strip() or None
+        loop = asyncio.get_running_loop()
+
+        def work() -> dict[str, Any]:
+            if name not in self.state.manager.list_connections():
+                raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
+            return self.state.authenticator.info(read_dsn(name), login or env_login())
+
+        info = await loop.run_in_executor(self.state.manager.pool, work)
+        self.finish(json.dumps(info))
+
+
+class AuthenticateHandler(ExplorerHandler):
+    """POST /connections/<nom>/authenticate : login et mot de passe, une seule fois (lot 14).
+
+    Le mot de passe n'est ni journalise, ni stocke, ni renvoye ; la reponse donne la methode.
+    """
+
+    @tornado.web.authenticated
+    async def post(self, name: str) -> None:
+        from .connection_file import read_dsn
+
+        body = _json_body(self)
+        login = str(body.get("login", "")).strip()
+        password = body.get("password", "")
+        write = bool(body.get("write", False))
+        if not login or not isinstance(password, str) or password == "":
+            raise ExplorerError("INVALID_REQUEST", "Login et mot de passe requis.", "")
+        manager = self.state.manager
+        loop = asyncio.get_running_loop()
+
+        def work() -> str:
+            if name not in manager.list_connections():
+                raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
+            outcome = self.state.authenticator.authenticate(read_dsn(name), login, password)
+            try:
+                manager.adopt_session(name, outcome.connection, write=write)
+                manager.remember_auth(name, login, outcome.method.value)
+                if not write and outcome.reconnect is not None:
+                    # Session du catalogue (D-73) : ouverte ici, le mot de passe n'étant pas gardé.
+                    try:
+                        manager.adopt_session(name, outcome.reconnect(), catalog=True)
+                    except Exception as exc:
+                        LOG.info("Session du catalogue non ouverte : %s", type(exc).__name__)
+            finally:
+                outcome.reconnect = None
+            return str(outcome.method.value)
+
+        try:
+            method = await loop.run_in_executor(manager.pool, work)
+        finally:
+            password = ""
+            body.clear()
+        self.finish(json.dumps({"method": method, "connected": True}))
+
+
+class ConnectionTestHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def post(self, name: str) -> None:
+        result = await self.state.executor.execute(
+            name,
+            "SELECT version(), current_database(), current_user()",
+            max_rows=1,
+            timeout=TEST_TIMEOUT_SECONDS,
+        )
+        if not result.rows:
+            raise ExplorerError("INTERNAL", "Réponse vide du serveur Vertica.", "")
+        version, database, user = (str(v) for v in result.rows[0])
+        self.finish(json.dumps({"version": version, "database": database, "user": user}))
+
+
+class CatalogStatusHandler(ExplorerHandler):
+    """GET /connections/<nom>/catalog : etat du cache du catalogue (P-12), sans rien charger."""
+
+    @tornado.web.authenticated
+    async def get(self, name: str) -> None:
+        self.finish(json.dumps(self.state.catalog.status(name)))
+
+
+class CatalogRefreshHandler(ExplorerHandler):
+    """POST /connections/<nom>/catalog/refresh : relit le catalogue a la demande (P-12)."""
+
+    @tornado.web.authenticated
+    async def post(self, name: str) -> None:
+        self.finish(json.dumps(await self.state.catalog.refresh(name)))
+
+
+class CatalogSchemaRefreshHandler(ExplorerHandler):
+    """POST /connections/<nom>/schemas/<schema>/catalog/refresh : actualise un schema (P-12)."""
+
+    @tornado.web.authenticated
+    async def post(self, name: str, schema: str) -> None:
+        self.finish(json.dumps(await self.state.catalog.refresh_schema(name, schema)))
+
+
+class ConnectionCloseHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    async def post(self, name: str) -> None:
+        loop = asyncio.get_running_loop()
+        await loop.run_in_executor(self.state.manager.pool, self.state.manager.close, name)
+        self.finish(json.dumps({"closed": True}))
+
+
+class ExecutionCancelHandler(ExplorerHandler):
+    @tornado.web.authenticated
+    def post(self, execution_id: str) -> None:
+        if not self.state.executor.cancel(execution_id):
+            raise ExplorerError("OBJECT_NOT_FOUND", "Exécution inconnue ou déjà terminée.", "")
+        self.finish(json.dumps({"cancelled": True}))
+
+
+def setup_route_handlers(web_app: Any, state: ExplorerState | None = None) -> ExplorerState:
+    state = state or ExplorerState()
+    web_app.settings[SETTINGS_KEY] = state
+    base_url = web_app.settings["base_url"]
+
+    def route(*parts: str) -> str:
+        return url_path_join(base_url, *API_PREFIX, *parts)
+
+    handlers = [
+        (route("health"), HealthHandler),
+        (route("connections"), ConnectionsHandler),
+        (route("connections", "([^/]+)", "auth-info"), AuthInfoHandler),
+        (route("connections", "([^/]+)", "authenticate"), AuthenticateHandler),
+        (route("connections", "([^/]+)", "test"), ConnectionTestHandler),
+        (route("connections", "([^/]+)", "close"), ConnectionCloseHandler),
+        (route("connections", "([^/]+)", "catalog"), CatalogStatusHandler),
+        (route("connections", "([^/]+)", "catalog", "refresh"), CatalogRefreshHandler),
+        (
+            route("connections", "([^/]+)", "schemas", "([^/]+)", "catalog", "refresh"),
+            CatalogSchemaRefreshHandler,
+        ),
+        (route("executions", "([^/]+)", "cancel"), ExecutionCancelHandler),
+        (route("schemas"), SchemasHandler),
+        (route("schemas", "([^/]+)", "objects"), ObjectsHandler),
+        (route("schemas", "([^/]+)", "objects", "([^/]+)", "columns"), ColumnsHandler),
+        (route("search"), SearchHandler),
+        (route("columns", "search"), ColumnSearchHandler),
+        (route("objects", "info"), ObjectInfoHandler),
+        (route("sql", "select"), SelectSqlHandler),
+        (route("preview"), PreviewHandler),
+        (route("stats"), StatsHandler),
+        (route("stats", "estimate"), StatsEstimateHandler),
+        (route("sql", "run"), SqlRunHandler),
+        (route("sql", "stats"), SqlStatsHandler),
+    ]
+    web_app.add_handlers(".*$", handlers)
+    return state

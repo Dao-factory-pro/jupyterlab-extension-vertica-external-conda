@@ -1,0 +1,534 @@
+# Journal des décisions
+
+Format : `D-nn` — date — décision — raison. Ne jamais supprimer : on ajoute une décision qui remplace l'ancienne, et on la
+signale dans l'index ci-dessous. Retour : [synthèse](synthese.md).
+
+## Décisions remplacées ou complétées
+
+Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laquelle fait foi aujourd'hui**.
+
+| Décision | Sujet | État | Voir |
+|---|---|---|---|
+| D-01 | connexions via VerticaPy | partiellement remplacée : le fichier est lu directement, sans `verticapy` | D-48 |
+| D-10 | une requête à la fois par connexion | complétée : deux voies (utilisateur, catalogue) | D-73 |
+| D-11 | annulation = fermeture de la session | précisée : `Connection.cancel()` d'abord | D-25 |
+| D-12 | ouverture par `verticapy.connection.vertica_connection` | remplacée | D-48 |
+| D-13 | pas de reconnexion automatique | complétée : boîte « S'authentifier » | D-65 |
+| D-21 | insertion dans le document au premier plan | remplacée | D-37 |
+| D-37 | insertion dans le dernier document utilisé | remplacée : **fenêtre active seulement** | D-70 |
+| D-31 | taille estimée avant le mode complet | complétée : estimation **à la demande** | D-70 |
+| D-35 | distribution : une release | complétée : deux wheels | D-57 |
+| D-40 | portée du filtre (cases à cocher) | remplacée par un sélecteur | D-43 |
+| D-41 | deux onglets d'aperçu et de statistiques | remplacée par un onglet unique | D-44 |
+| D-52 | limitation du filtre par double-clic | annulée | D-53 |
+| D-54 | bouton d'aide « ? » | contenu refondu : l'essentiel d'abord | D-70 |
+| D-55 | nom de fichier horodaté `AAAAMMJJ-HHMMSS` | remplacée par `AAAA-MM-JJ_HH-MM-SS` | D-60 |
+| D-67 | exception `build_fat_wheel.py` « à trancher » | tranchée : outil de construction, gardé | D-68 |
+| D-69 | cache du catalogue | complétée : colonnes par schéma, actualisation d'un schéma ; voie séparée | D-70, D-73 |
+
+### Hypothèses initiales
+
+| H | Hypothèse | Devenue |
+|---|---|---|
+| H-01 | interface en français, libellés centralisés | remplacée par D-47 : français et anglais |
+| H-02 | schémas système masqués par défaut, réglable | retenue (D-14, Q-03) |
+| H-03 | `SELECT` généré en SQL brut, gabarits configurables | retenue (D-23, Q-01) |
+
+## Journal
+
+- **D-01** — 2026-11-25 — Connexion à Vertica via les **connexions VerticaPy
+  existantes**, choisies par nom. Pas de DSN ODBC, pas de saisie d'identifiants.
+  Raison : les connexions sont déjà définies et l'authentification (Kerberos, OAuth)
+  est déjà gérée.
+- **D-02** — 2026-11-25 — **Pas de glisser-déposer** dans le MVP ; insertion par
+  double-clic et menu contextuel. Raison : plus simple à spécifier, à tester et à
+  rendre accessible. Réexaminable dans un lot ultérieur.
+- **D-03** — 2026-11-25 — **Statistiques sur échantillon** par défaut, avec taille
+  d'échantillon configurable ; un mode « table complète » existe sur demande
+  explicite. Raison : protéger le cluster.
+- **D-04** — 2026-11-25 — Périmètre MVP : arbre, copie/insertion des noms, génération
+  de `SELECT`, aperçu. Statistiques en lot 7, juste après.
+- **D-05** — 2026-11-25 — JupyterLab **4.x**.
+- **D-06** — 2026-11-25 — Tests d'intégration sur un **vrai Vertica** (nom de connexion
+  passé en option de test).
+- **D-07** — 2026-11-25 — Un seul environnement conda global ; chaque dépendance
+  est commentée avec le groupe de fonctionnalités qui l'utilise.
+- **D-08** — 2026-11-25 — Squelette généré avec `copier` (`gh:jupyterlab/extension-template`,
+  `kind=frontend-and-server`, avec paramètres et tests). Le template actuel utilise
+  `jupyter-builder` (et non `hatch-jupyter-builder`) : `environment.yml` conserve
+  `hatch-jupyter-builder` en attendant la validation sur l'environnement conda réel.
+- **D-09** — 2026-11-25 — Les routes sont dans `handlers.py` (et non `routes.py` comme dans le
+  template) pour suivre l'arborescence cible. `asyncio_mode` n'est pas réglé dans pytest :
+  `pytest-jupyter` gère ses propres boucles et se bloque avec `auto`.
+- **D-10** — 2026-11-25 — RT-06 : **une requête à la fois par connexion, les suivantes
+  attendent leur tour** (file FIFO) ; l'attente est bornée par le timeout de l'appelant
+  (`TIMEOUT`). Raison : l'arbre (lot 3) émet plusieurs appels en parallèle ; un refus
+  produirait des erreurs inutiles.
+- **D-11** — 2026-11-25 — Annulation et timeout = **fermeture de la session côté client**
+  (repli de Q-14, sans privilège particulier) ; la connexion est rouverte à l'appel suivant.
+  `INTERRUPT_STATEMENT` reste à évaluer sur le Vertica réel (Q-14).
+- **D-12** — 2026-11-25 — Connexions ouvertes avec `verticapy.connection.vertica_connection(nom)`
+  (API publique, ne touche pas à la connexion globale de VerticaPy) ; les noms viennent de
+  `available_connections()`. Les messages d'erreur passent par `secrets_filter.sanitize`.
+- **D-13** — 2026-11-25 — Q-04 (hypothèse par défaut) : pas de reconnexion automatique ;
+  `AUTH_FAILED` est renvoyé et l'interface proposera « Reconnecter ».
+- **D-14** — 2026-11-25 — Lot 2 : paramètre `includeSystem` (défaut faux) ajouté à `/schemas`
+  et `/search` pour porter `hideSystemSchemas` côté serveur ; plafond serveur de page
+  1000, défaut 200 (le réglage `pageSize` reste appliqué par le frontend via `limit`).
+- **D-15** — 2026-11-25 — Lot 2 : recherche par sous-chaîne avec `POSITION(LOWER(?) IN LOWER(nom))`
+  et non `LIKE` : les caractères `%`, `_`, `\` sont littéraux sans échappement (EXG-L2-08).
+  `comment` reste `null` jusqu'au spike Q-12 ; `nullable` vaut `true` pour les vues.
+- **D-16** — 2026-11-25 — Lot 3 : l'arbre est un modèle sans React (`src/tree/model.ts`,
+  testé avec jest) et une vue React aplatie (`TreeView.tsx`, rôles ARIA `tree`/`treeitem`,
+  `aria-level`). Les groupes « Tables » et « Vues » sont ouverts par défaut ; une page du
+  serveur mélange tables et vues, la répartition en groupes se fait côté client.
+- **D-17** — 2026-11-25 — Lot 3 : la dernière connexion est mémorisée dans l'état JupyterLab
+  (`IStateDB`) et lue après `app.restored` (avant, la valeur est absente). Ordre de
+  présélection : dernière connexion, `defaultConnection`, la seule connexion s'il n'y en a qu'une.
+- **D-18** — 2026-11-25 — Lot 3 : le résultat d'une recherche globale se déplie jusqu'à
+  l'objet en chargeant les pages manquantes du schéma (« Charger plus » automatique).
+- **D-19** — 2026-11-25 — Lot 4 / Q-13 : liste **statique** de mots réservés dans `src/quoting.ts`
+  (liste de la documentation Vertica, comparaison insensible à la casse). Le quoting « seulement
+  si nécessaire » n'existe que côté frontend (une seule implémentation, EXG-L4-08) ; le backend
+  quote toujours (`quote_ident`). La liste reste à comparer à `v_catalog.keywords` sur le Vertica
+  réel (Q-13 reste ouverte pour cette vérification).
+- **D-20** — 2026-11-25 — Lot 4 : le double-clic n'ouvre/ferme jamais un noeud (il insère ou copie
+  selon `doubleClickAction`) ; Entrée et la flèche droite gardent l'ouverture. Avec
+  `doubleClickAction = copy`, le texte copié est celui qui serait inséré.
+- **D-21** — 2026-11-25 — Lot 4 / Q-05 (hypothèse par défaut) : « Insérer » cible le document **au
+  premier plan** de la zone principale — cellule active d'un notebook ou éditeur de fichier —
+  sinon repli sur le presse-papiers avec notification. Les consoles ne sont pas ciblées.
+  La sélection multiple ne porte que sur des colonnes d'une même table.
+- **D-22** — 2026-11-25 — Lot 5 : les colonnes d'un `SELECT` sont toujours émises dans l'**ordre de
+  position du catalogue**, sans doublon, quel que soit l'ordre demandé (déterministe, cohérent
+  avec le lot 4). `limit` n'accepte que `null` ou un entier ≥ 1 (les flottants, même `100.0`,
+  les chaînes et les booléens sont refusés).
+- **D-23** — 2026-11-25 — Lot 5 / Q-01 (hypothèse par défaut) : gabarit `raw` par défaut ; un gabarit
+  utilisateur doit contenir `{sql}`. La suite antislash + `n` est lue comme un saut de ligne.
+  La contrainte est portée par le schéma des paramètres (`pattern`) : JupyterLab refuse la
+  configuration, et l'extension affiche alors une notification et utilise les valeurs par défaut.
+  Exemples : `%%sql\n{sql}` ou `vp.vDataFrame("""\n{sql}\n""")`. Q-01 reste ouverte pour que le
+  propriétaire choisisse le gabarit par défaut.
+- **D-24** — 2026-11-25 — Node.js : **>= 22.12** (les outils de build exigent `^20.19 || >=22.12`).
+  `environment.yml` demandait `>=20`, trop permissif ; le paquet Debian bookworm (Node 18) échoue.
+  Découvert dans l'environnement d'intégration (Codespace) ; le Dockerfile d'intégration utilise Node 22.
+- **D-25** — 2026-11-26 — Lot 1 / Q-14 : l'annulation (et le timeout) appelle d'abord
+  `Connection.cancel()` de vertica_python (demande d'annulation du protocole, sur une nouvelle
+  socket, appelable depuis un autre thread), puis ferme la session. La coroutine en attente est
+  réveillée sans attendre le thread bloqué : une simple fermeture de socket ne le débloque pas
+  toujours (CA-L1-11 a échoué sur Vertica réel avant ce correctif). À revérifier côté serveur
+  (`v_monitor`) dès qu'une instance sous licence est disponible.
+- **D-26** — 2026-11-26 — Première observation sur Vertica réel (26.2.0-4, image `opentext/vertica-k8s`) :
+  la session en lecture seule fonctionne avec `SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY`
+  (écriture refusée, CA-L1-06) et le timeout réel s'applique (CA-L1-09). **Sans licence**, l'image
+  bloque les opérations d'écriture : les tests des lots 2 et 5 (fixture de création de schéma)
+  exigent un fichier de licence (voir dépôt d'intégration). Aucune tentative de contournement.
+- **D-27** — 2026-11-26 — Lot 6 : les plafonds d'aperçu sont **côté serveur** (`limits.py`) : 1 000 lignes,
+  timeout par défaut 30 s, timeout maximal 300 s, modifiables par variables d'environnement du
+  serveur Jupyter (`VEXP_PREVIEW_MAX_ROWS`, `VEXP_PREVIEW_DEFAULT_ROWS`, `VEXP_QUERY_TIMEOUT_SECONDS`,
+  `VEXP_MAX_QUERY_TIMEOUT_SECONDS`). Le navigateur envoie `rows` et `timeoutSeconds` ; au-delà du
+  plafond, `LIMIT_EXCEEDED` **sans requête**. Si l'utilisateur règle `previewMaxRows` plus haut que
+  le plafond serveur, le serveur refuse avec un message explicite. Le client choisit l'`executionId`
+  (annulation possible pendant l'exécution). Q-11 (`RUNTIMECAP`) n'est pas utilisé : le timeout est
+  côté client avec annulation réelle (`Connection.cancel`, D-25).
+- **D-28** — 2026-11-26 — Lot 6 : un onglet d'aperçu par table ou vue (rouvrir « Prévisualiser »
+  réutilise l'onglet et relance) ; tableau virtualisé maison (lignes et colonnes, hauteur de
+  ligne fixe de 24 px, ~300 cellules dans le DOM) plutôt qu'une dépendance supplémentaire.
+  Les types affichés viennent du catalogue (`data_type`), pas du curseur.
+- **D-29** — 2026-11-26 — Menu contextuel : l'action « Copier le nom qualifié » est renommée **« Copier le
+  nom avec schéma »** (l'identifiant de commande `vertica-explorer:copy-qualified-name` ne change pas).
+  Ordre pour une table ou vue : « Copier le nom », « Copier le nom avec schéma », « Générer un SELECT »,
+  « Insérer », « Prévisualiser » ; pour une colonne : « Copier le nom », « Copier le nom avec schéma »,
+  « Insérer » ; pour un schéma : « Copier le nom », « Insérer ».
+- **D-30** — 2026-11-26 — Lot 7 / Q-15 : méthode d'échantillonnage **`limit`** = les `n` premières lignes
+  (`SELECT … FROM (SELECT <colonnes> FROM s.t LIMIT n) AS sample`). Raison : portable (aucune
+  syntaxe à valider), Vertica s'arrête dès `n` lignes lues. Limite connue : biais possible selon
+  l'ordre physique des données (premières lignes seulement) ; l'interface l'indique (« premières
+  lignes (LIMIT) »). `TABLESAMPLE` n'est **pas** utilisé tant que sa disponibilité n'est pas confirmée :
+  `python tools/explore_stats.py CONNEXION SCHEMA TABLE` teste les syntaxes candidates et mesure les
+  coûts (à consigner ici, CA-L7-14). Q-15 reste ouverte pour cette mesure.
+- **D-31** — 2026-11-26 — Lot 7 / Q-16 : estimation de taille par
+  `MAX(SUM(row_count)) … FROM v_monitor.projection_storage` groupé par projection (aucune lecture
+  de la table). Hypothèse non vérifiée ; en cas d'erreur ou de vue, `estimatedRows = null` et la
+  confirmation le dit. Le calcul de statistiques n'est lancé qu'**après** la confirmation ; l'appel
+  d'estimation, léger, précède la boîte de dialogue (CA-L7-07 : « Annuler » ne lance aucun calcul).
+- **D-32** — 2026-11-26 — Lot 7 : une seule exécution annulable pour tout un calcul. `Executor.group(id)`
+  regroupe les requêtes d'un même `executionId` (≤ 50 colonnes chacune) : l'annulation interrompt la
+  requête en cours **et** empêche les suivantes ; un seul timeout global (`statsTimeoutSeconds`, 120 s
+  par défaut, plafonné par `VEXP_MAX_QUERY_TIMEOUT_SECONDS`) est réparti sur les requêtes. Plafonds
+  serveur : `VEXP_STATS_SAMPLE_ROWS` (100 000) et `VEXP_STATS_MAX_SAMPLE_ROWS` (10 000 000).
+  Familles de métriques : numérique, texte, date/heure, booléen ; tout autre type (binaire, géométrie,
+  uuid, intervalle, tableaux…) ne reçoit que `nonNull`/`nulls`/`nullRate`.
+- **D-33** — 2026-11-26 — **Premiers tests d'intégration sur Vertica réel** (Vertica 25.4.0, image
+  `opentext/vertica-k8s:25.4.0-0-minimal`, clé Community de l'image, rapport `RESULTATS-TI.md` du dépôt
+  d'intégration, extension @ `4f67336`) : 18 réussis, 2 échoués sur 20. Corrections :
+  - **C1** : `conftest.py` n'importait pas la fixture `preview_schema` (erreur « fixture not found »).
+    Corrigé, et `stats_schema` (lot 7), oubliée de la même façon, est exposée aussi. Un test
+    (`test_fixtures_integration.py`) vérifie désormais que toute fixture est exposée.
+  - **C2** : l'attendu de CA-L2-04 était faux (la fixture contient aussi la vue `vue_types`) ; le code
+    était conforme à la fiche. Test corrigé (table + vue, puis filtre `kind=table`).
+  - **C3** : CA-L1-11 échouait pour une autre raison que la course supposée dans le rapport : la
+    requête de vérification **se reconnaissait elle-même** dans `v_monitor.query_requests` (son texte
+    contient le motif cherché et elle est en cours). Corrigé par `NOT ILIKE '%v_monitor%'`
+    (comme CA-L6-03/04) plus une attente bornée. À rejouer.
+  - **Bruit « Future exception was never retrieved »** (`QueryCanceled`) : correctif déjà livré
+    (`0cc87ba`, future enveloppante consommée) ; à revérifier au prochain passage.
+  Lots 5 et 6 : tous leurs critères sont validés en réel -> statut « terminé ».
+- **D-34** — 2026-11-26 — Licence de l'environnement d'intégration : la clé Community embarquée dans
+  l'image (`/opt/vertica/config/licensing/vertica_community_edition.license.key`) est acceptée par
+  Vertica **25.4**, et **refusée par la 26.1 et au-delà** (« Community Edition license is deprecated and
+  no longer supported »). Version d'intégration retenue : 25.4.0.
+- **D-35** — 2026-11-26 — Distribution : l'extension est publiée en **release GitHub** (wheel `py3-none-any`
+  avec le frontend compilé, sources, `SHA256SUMS.txt`) par un workflow déclenché par un tag `vX.Y.Z`
+  (`.github/workflows/release.yml`, procédure dans `RELEASE.md`, installation dans `docs/installation.md`).
+  Le dépôt étant privé, le wheel se télécharge dans le navigateur puis s'installe avec `pip` (pas
+  d'installation directe par URL sans jeton). `verticapy` et `vertica-python` sont désormais des
+  dépendances **déclarées** du paquet (elles manquaient : le code les importe à l'exécution).
+  Les workflows du template (`jupyter-releaser`) ne sont pas utilisés.
+- **D-36** — 2026-11-26 — Correctif lots 6 et 7 : après **fermeture** de l'onglet d'aperçu ou de statistiques,
+  « Prévisualiser » / « Statistiques » ne le rouvraient plus. Cause : fermer un onglet Lumino détache le
+  widget sans le détruire, alors que l'extension le gardait en mémoire et ne faisait que l'« activer ».
+  Correctif : `onCloseRequest` détruit le widget (l'entrée disparaît de la table des onglets et le suivant
+  est recréé), et la commande rattache un widget détaché par précaution. Test e2e de réouverture ajouté
+  pour les deux onglets.
+- **D-37** — 2026-11-26 — **Règle d'insertion revue avec le propriétaire** (remplace D-21 et la partie
+  « notebook » de D-23) après un retour d'usage : « Insérer » affichait une notification mais ne
+  changeait rien visible (le document ciblé n'était pas celui au premier plan). Décisions :
+  1. **Cible** = le *dernier notebook ou éditeur de fichier utilisé* (focus le plus récent, encore
+     ouvert), même si un onglet d'aperçu, de statistiques ou le lanceur est au premier plan ; après
+     l'insertion, la cible est amenée au premier plan et reçoit le focus.
+  2. **Position (mixte)** : les **noms** (schéma, table, colonnes) vont **au curseur** de la cellule
+     active (remplace la sélection) ; le **SELECT généré** va dans une **nouvelle cellule de code sous
+     la cellule active** (l'existante n'est pas modifiée). Dans un éditeur de fichier, tout va au curseur.
+  3. **Sans notebook ni éditeur ouvert** : copie dans le presse-papiers avec un message explicite
+     (« Aucun notebook ni éditeur ouvert : copié dans le presse-papiers (Ctrl+V pour coller) »).
+  4. **Retour d'information** : « Inséré dans analyse.ipynb, cellule 3 : … » (fichier et cellule).
+  Les consoles ne sont pas ciblées (Q-05 : notebooks et éditeurs de fichier).
+
+- **D-38** — 2026-11-26 — **Exécution n° 2 des tests d'intégration** (`RESULTATS-TI.md`, extension `57f9dc1`,
+  Vertica 25.4.0 CE) : **28 réussis, 0 échoué** (lots 1, 2, 5, 6 et 7). Les corrections C1 à C3 de D-33
+  sont confirmées en réel : CA-L2-04 et les quatre tests du lot 6 passent, CA-L1-11 passe aussi et le message
+  « Future exception was never retrieved » doit avoir disparu avec `0cc87ba`. Lot 7 validé : CA-L7-01 à 04, 08
+  à 11, 13, 14 ; la route `/stats` refuse `mode: full` sans `confirm` et `sampleRows` hors plafond.
+  Lots 1, 2, 5 et 6 : « terminé ». Restent : lot 3 (test de fumée Galata et tests Galata/jest non exécutés
+  dans l'environnement d'intégration), lot 7 (durées de CA-L7-14 à consigner, spike Q-15/Q-16).
+  **Observation traitée** : sur une table d'une seule ligne, `stddev` revenait en chaîne `"NaN"` (écart-type
+  non défini). Décision : `avg` et `stddev` non définis (NaN) sont renvoyés **`null`** (l'interface affiche
+  « — ») ; `min`/`max` restent inchangés (un NaN peut être une vraie valeur d'une colonne flottante).
+- **D-39** — 2026-11-26 — **Licence MIT** (remplace BSD-3-Clause du template) et **audit des données sensibles** :
+  arbre, historique complet (23 commits de l'extension, 16 du dépôt d'intégration), paquet publié, par motifs
+  (jetons, clés privées, URL à identifiants, mots de passe littéraux, e-mails, adresses IP, chemins locaux) et par
+  `detect-secrets`. Résultat : **aucun secret ni donnée personnelle**. Constats mineurs : (1) le paquet contenait
+  `build_log.json` (chemins absolus de la machine de build) → exclu du wheel et du sdist ; (2) les messages de
+  commit portent un lien vers la session de travail (non modifiable sans réécrire l'historique) ; (3) les commits de l'utilisateur dans le dépôt d'intégration portent son prénom et
+  son adresse GitHub « noreply ». Garde-fous ajoutés : motifs dans `.gitignore` et `test_aucun_secret.py`.
+
+- **D-40** — 2026-11-26 — **Portée et contexte du filtre** (lot 3) et correction de la recherche globale.
+  Cause de l'erreur rouge : la requête de recherche utilisait l'alias `schema`, **mot réservé** de Vertica
+  (erreur de syntaxe) ; alias renommés `obj_*`, garde-fou unitaire (CA-L2-17, liste `reserved.py` identique à
+  `quoting.ts`) et test réel (CA-L2-15). Choix de l'utilisateur : portée par cases cumulables (Schémas /
+  Tables et vues / Colonnes), contexte de schéma automatique (schéma du nœud sélectionné) ou épinglé,
+  chargement complet du schéma (plafond 20 000) puis filtre local, colonnes = tables concernées dépliées
+  (nouvelle route `GET /columns/search`, EXG-L2-09). L'erreur de recherche affiche désormais le message du serveur.
+
+- **D-41** — 2026-11-26 — **Double-clic = aperçu, bascule aperçu/statistiques, fiche d'objet, statistiques colorées.**
+  (1) `doubleClickAction` vaut `preview` par défaut (table ou vue ; schéma et colonne retombent sur l'insertion).
+  (2) Boutons « Statistiques » / « Aperçu » dans chaque onglet : ouvrent ou activent l'onglet jumeau sans le
+  relancer ni dupliquer. (3) Fiche de l'aperçu : type (table, table temporaire, vue) et date de création via
+  `GET /objects/info` (`v_catalog.tables.is_temp_table`, `create_time`) ; **nombre de lignes = estimation**
+  (`projection_storage`, déjà utilisée par le lot 7) préfixée « ≈ », pour ne jamais lancer un `COUNT(*)` coûteux ;
+  « — » pour une vue. (4) Statistiques : mise en évidence (taux de nulles à 4 niveaux avec barre, clé potentielle,
+  constante, entièrement nulle, pastille de type) uniquement avec les variables de thème, infobulles et légende
+  (la couleur n'est jamais la seule information).
+
+- **D-42** — 2026-11-26 — **Retour du rapport TI n°3** (`RESULTATS-TI.md`, extension 0.1.2) : 28/28 d'intégration,
+  fumée Galata réussi, B1–B6 validés par l'utilisateur. Mesures : **CA-L7-14** échantillon 1000 = 130 ms, complet =
+  89 ms sur 10 000 lignes (l'échantillon n'est pas plus rapide à cette taille) ; **Q-15** `TABLESAMPLE(1)` accepté
+  (1 814 ms, forme `PERCENT`/`BERNOULLI` refusées), `LIMIT 100000` = 6 ms, donc **`LIMIT` conservé** (sa limite connue :
+  premières lignes, non aléatoires) ; **Q-16** `projection_storage` donne la taille exacte sans parcours (2 000 000).
+  Corrections : **C4** les intervalles (`relativedelta`) sortaient en `relativedelta(...)` → texte lisible
+  (`1 year 2 months 3 days 04:05:06`) ; **C5** les tableaux sortaient avec la représentation Python → chaîne JSON à
+  guillemets doubles (RT-12 complété, CA-L6-14/15).
+
+- **D-43** — 2026-11-26 — La portée du filtre passe des trois cases à cocher (jugées trop lourdes) à **un sélecteur
+  compact « Filtrer sur »** sur la même ligne que « Limiter à » ; le modèle (`IFilterScope`) est inchangé, le
+  sélecteur applique des combinaisons prédéfinies.
+
+- **D-44** — 2026-11-26 — **Aperçu et statistiques dans un seul onglet** (remplace les deux onglets jumeaux de D-41) :
+  un `ObjectWidget` par objet contient les deux vues, la bascule en haut n'en affiche qu'une (l'autre reste montée
+  mais masquée, ce qui conserve son état). Premier passage aux statistiques = calcul sur échantillon ; un onglet fermé
+  est détruit comme avant (D-36).
+
+- **D-45** — 2026-11-26 — **Lot 8, éditeur SQL.** Choix de l'utilisateur : (1) **modifications autorisées avec
+  confirmation** à chaque exécution (lever la lecture seule de session n'est donc possible que par une session
+  d'écriture **distincte**, ouverte à la demande, jamais utilisée pour les lectures, désactivable par
+  `VEXP_SQL_ALLOW_WRITE=0`) ; les lectures gardent la session en lecture seule, qui reste la garantie portée par
+  Vertica ; (2) **statistiques par sous-requête** (`FROM (<sql>) AS q`, mêmes modes que le lot 7) ; (3) **une
+  requête, plafond de lignes** (défaut 1 000, max 10 000). Le classement lecture/modification est un garde-fou
+  d'interface (premier mot), pas la sécurité : une fonction à effet de bord appelée par `SELECT` reste bloquée par la
+  session en lecture seule, ou, si l'utilisateur la lance, par l'absence de confirmation d'écriture pour les autres.
+  Exceptions documentées dans RT-01 et RT-02.
+
+- **D-46** — 2026-11-26 — **Réalisation du lot 8.** Éditeur : `IEditorServices` de JupyterLab (thème, raccourcis) avec
+  l'extension `@codemirror/autocomplete` ; la logique d'auto-complétion (`src/sql/completion.ts`) est séparée de
+  CodeMirror pour être testée. Les types des colonnes d'un résultat viennent du curseur (`getTypeName` de
+  `vertica_python` : « Integer », « Varchar »… sans longueur), suffisants pour la famille de métriques. Une
+  instruction dont le premier mot est inconnu (faute de frappe, `SELEC`) est classée « modification » et demande la
+  confirmation : prudence voulue. Les erreurs de la base arrivent avec le code `QUERY_FAILED` et leur message.
+  Validé ici sur Vertica 26.2 sans licence : types, sous-requête de statistiques ; écritures et `EXPLAIN` non
+  essayés (licence absente) → CA-L8-07 et 09 à rejouer en intégration.
+
+- **D-47** — 2026-11-26 — **Interface bilingue français / anglais** (demande de l'utilisateur ; choix : réglable, messages du
+  serveur traduits aussi). Réglage `language` = `auto` (langue de JupyterLab : `fr*` → français, sinon anglais), `fr`, `en`.
+  Les libellés sont un dictionnaire par langue lu à l'affichage ; le changement s'applique sans rechargement. Le serveur
+  garde le français comme langue de référence et traduit `message` selon `X-Vexp-Language` (`i18n.py`, table de motifs,
+  test qui balaie tous les `ExplorerError` du code). Limites connues : le schéma de réglages JSON, les textes `describedBy`
+  des commandes et les messages de la base Vertica ne sont pas traduits ; si les réglages sont refusés (gabarit invalide),
+  la langue retombe sur `auto`. Les tests Galata fixent `language: fr` (config) sauf `i18n.spec.ts`.
+
+- **D-48** — 2026-11-26 — **Sortie de VerticaPy : connexions lues dans le fichier au format VerticaPy** (étude puis choix de
+  l'utilisateur : « option 1 »). VerticaPy ne servait qu'à `available_connections()` et `vertica_connection()` (une
+  couche de lecture de fichier), mais imposait ~24 Mo, pandas, scipy, matplotlib, plotly… et ~1 s d'import. Le module
+  `connection_file.py` reprend `get_connection_file`, `get_confparser`, `available_connections` et `read_dsn` de
+  VerticaPy 1.1.1 : même emplacement (`VERTICAPY_CONNECTION`, sinon `~/.vertica/connections.verticapy`), même INI,
+  mêmes conversions d'options, même option `env` ; **un fichier écrit par `new_connection` fonctionne tel quel** (test de
+  parité CA-L1-18 contre `verticapy.connection.read.read_dsn`, ignoré si VerticaPy est absent). Écarts voulus :
+  lecture seule (rien n'est créé : VerticaPy fait `makedirs ~/.vertica`), `backup_server_node` lu par
+  `ast.literal_eval` (VerticaPy utilise `exec`), `session_label` propre, refus des `..` testé sur le chemin brut (le
+  contrôle de VerticaPy porte sur le chemin normalisé et ne détecte rien). Constat : dans VerticaPy 1.1.1,
+  `validate_path` ne renvoie rien, donc `VERTICAPY_CONNECTION` y est inutilisable sans chemin explicite ; ici, il
+  fonctionne. Pas de rafraîchissement OAuth (comme `vertica_connection` de VerticaPy : `oauth_refresh_token` n'est
+  traité que par `verticapy.connection.connect`). Les règles d'`AGENTS.md` (« ne pas lire le fichier ») sont
+  remplacées par « seul `connection_file.py` le lit ». pyodbc écarté : dépendance système, annulation et types à
+  revalider, hors règle « Python et conda-forge d'abord ». À valider en réel : B7 (Kerberos, OAuth) via le fichier.
+
+- **D-49** — 2026-11-26 — **Lot de corrections d'interface** (liste `docs/problemes-interface.md`, P-01 à P-10).
+  Échantillon des statistiques par défaut : **10 000** lignes (était 100 000). Filtre : **plus d'épinglage** ; le contexte
+  est un **interrupteur** « Schéma sélectionné » (activé par défaut) ; la portée est **un seul type** (Tout par défaut,
+  Table, Vue, Schéma, Colonne) au lieu de combinaisons ; « Tout » interroge donc aussi les colonnes. Actualisation
+  (⟳) : relit les schémas **puis** recharge schémas, tables et colonnes déjà chargés, en gardant l'état ouvert et la
+  sélection (cause : `refresh()` ne rechargeait que le niveau du nœud sélectionné et jamais la liste des schémas) ; les
+  caches d'auto-complétion sont vidés. Aperçu : « Lignes suivantes » **ajoute** les paquets sous les lignes affichées
+  (`offset` serveur, `LIMIT n OFFSET k`), plafond d'affichage 20 000 lignes, avertissement sur l'ordre non garanti, pas
+  de « Précédent ». Titre d'onglet = `schéma.objet`. Bouton « Exécuter » en couleur d'accent ; la bascule ne rétrécit plus.
+  Hypothèses prises sans retour de l'utilisateur : onglet SQL titré « SQL n » ; interrupteur activé par défaut.
+
+- **D-50** — 2026-11-26 — **Rapport TI n°4** (`RESULTATS-TI.md`, extension `87c7c95`) : 30 réussis sur 31, fumée Galata
+  réussie ; **CA-L2-15** (recherche globale) et **CA-L2-19** (fiche d'objet) validés sur Vertica réel 25.4. Le seul échec,
+  **C6** (`CA-L2-16`), venait du test : il cherchait `montant` dans la vue `vue_types`, qui n'a que `id` et `nom`.
+  Corrigé : le test cherche `nom` (présent dans la table et la vue) et vérifie que `montant` n'est que dans la table. Aucun
+  changement du code ni de la fiche (le comportement de `/columns/search` était correct).
+
+- **D-51** — 2026-11-26 — **Rapports TI n°5 et n°6** (`RESULTATS-TI.md`, branche `resultats-ti-n4` du dépôt d'intégration) :
+  intégration 32/33 puis 33/33 attendu après C6 ; lot 8 validé sur Vertica réel par l'API (écriture sans puis avec
+  confirmation, `ROLLBACK` puis session d'écriture réutilisable, visible depuis une autre session `vsql`, statistiques d'une
+  jointure, refus de `/sql/stats` sur `INSERT`/`EXPLAIN`). **C7** (`INSERT … VALUES (1), (2)` → `explode` absente) venait de
+  l'environnement d'intégration (paquet `ComplexTypes` non installé par `bootstrap-catalog`), corrigé côté TI, rien à faire
+  ici. **C8, vraie anomalie** : `assert_read_only` (exécuteur) refusait tout `;` même dans une chaîne, un identifiant, `$$…$$`
+  ou un commentaire, alors que `prepare` les acceptait ; les tests unitaires de `prepare` ne passaient pas par l'exécuteur.
+  Corrigé : `assert_read_only` utilise la même analyse lexicale (`mask_code`) et des tests de bout en bout (service, API,
+  statistiques) couvrent ces cas. **C9** : les types d'un résultat SQL viennent du curseur (`Integer`, `Varchar`…), ceux de
+  l'aperçu du catalogue (`int`, `varchar(80)`) ; **choix : documenter** (fiche du lot 8, exemple corrigé) plutôt
+  qu'harmoniser, car les familles de métriques n'en ont pas besoin. **C10** : `python-docx` déclaré dans l'extra `test`.
+  **C11** : test de fumée du dépôt d'intégration, déjà corrigé là-bas. Point de sécurité noté dans `docs/installation.md` :
+  un JupyterLab sans authentification permet les écritures confirmées.
+
+- **D-52** — 2026-11-26 — **Limitation du filtre à un schéma par double-clic** (demande de l'utilisateur ; remplace
+  l'interrupteur « Schéma sélectionné » de D-49 / P-06, que l'épinglage supprimé en P-05 ne contredit plus : la nouvelle
+  notion est visible et retirable). Par défaut le filtre porte sur *tous les schémas* ; un **double-clic sur un schéma**
+  l'affiche entre parenthèses à côté de « Filtrer sur », avec une croix qui le retire. Le choix ne suit plus la sélection
+  de l'arbre, est levé au changement de connexion et si le schéma disparaît après actualisation. Conséquence : le
+  double-clic sur un schéma ne copie ni n'insère plus son nom, quel que soit `doubleClickAction` (« Insérer » reste dans
+  le menu contextuel). Retirés : `contextMode`, `setContextMode`, le suivi de la sélection et l'interrupteur (CSS, libellés).
+
+- **D-53** — 2026-11-27 — **Retour arrière sur le double-clic d'un schéma** (demande de l'utilisateur ; corrige D-52).
+  Le double-clic sur un schéma redevient l'insertion ou la copie de son nom (selon `doubleClickAction`, l'aperçu n'existant
+  pas pour un schéma) ; il ne touche plus au filtre. La limitation du filtre à un schéma n'est accessible **que par le menu
+  contextuel** : « Limiter le filtre à ce schéma », sur un schéma, une table, une vue ou une colonne (le schéma du nœud est
+  retenu ; hypothèse : tous les types de nœuds, comme l'ancien épinglage). Le reste de D-52 est conservé : indication
+  `(tous les schémas)` / `(schéma ✕)` à côté de « Filtrer sur », croix de retrait, levée au changement de connexion et à la
+  disparition du schéma. Aussi : les deux commentaires du code qui écrivaient « inserer » (`actions/controller.ts`,
+  `actions/select-form.ts`) sont corrigés en « insérer » ; l'interface affichait déjà « Insérer ».
+
+- **D-54** — 2026-11-27 — **Bouton d'aide « ? »** (demande de l'utilisateur) dans le panneau, l'aperçu, les statistiques et
+  l'éditeur SQL. Choix : une **boîte de dialogue** (titre de l'écran, 4 à 5 puces, bouton « Fermer », Échap) plutôt qu'une
+  info-bulle, pour que le texte reste lisible et accessible ; textes dans `labels.ts`, bilingues (une chaîne par aide, puces
+  séparées par un retour à la ligne), garde-fou de parité dans `labels.spec.ts`. Le bouton est dans la barre de l'aperçu et
+  de la vue statistiques (donc visible sur chaque vue de l'onglet partagé), non dans la bascule.
+
+- **D-55** — 2026-11-27 — **Lot 9 : fichiers SQL, export CSV, historique** (demande de l'utilisateur). Écriture : par l'**API de
+  contenus de Jupyter Server** dans le **répertoire courant de l'explorateur de fichiers** (donc sur le disque du serveur, sans
+  téléchargement du navigateur, avec les droits et la racine du serveur) ; boîte « Enregistrer sous » (nom proposé horodaté),
+  **jamais d'écrasement** (suffixe `-1`, `-2`…), noms validés (pas de `/`, `\`, `..`, point initial, 150 caractères). CSV : UTF-8
+  sans BOM, virgule, `\n`, NULL vide, **seulement les lignes affichées** (aperçu avec « Lignes suivantes », résultat SQL,
+  statistiques), valeurs tronquées signalées ; en-têtes des statistiques stables (non traduits). Je l'ai aussi ajouté au
+  résultat de l'éditeur SQL (non cité mais même mécanisme). Historique : 100 requêtes, **texte seulement**, plus récente
+  d'abord, doublons consécutifs fusionnés, partagé entre les onglets, **conservé dans l'espace de travail** (`IStateDB`, donc un
+  fichier sur le serveur : hypothèse prise sans retour, voir **Q-18**) ; le texte remplacé par un rappel ou un fichier est gardé
+  dans l'historique d'abord. Chargement d'un fichier : sélecteur de fichiers de JupyterLab (fichiers du serveur, pas du
+  navigateur), découpage par la même analyse lexicale que le serveur, **dernière instruction dans l'éditeur, précédentes dans
+  l'historique** dans l'ordre du fichier, rien d'exécuté. Aucun changement du serveur Python.
+- **D-56** — 2026-11-27 — **Lot 10 : repérage des zones cliquables, libellés, filtres de fichiers** (demande de l'utilisateur :
+  « sobre et léger, mais on ne sait pas où cliquer »). Constat : les boutons étaient sans bordure ni fond (`border: none`,
+  fond transparent), donc indiscernables d'un texte. Réponse minimale, **uniquement des variables `--jp-*`** (clair et sombre
+  suivent le thème) : bordure fine et fond du thème sur tous les boutons (icônes de l'en-tête : bordure au survol seulement) ;
+  survol teinté de la couleur d'accent (`--jp-brand-color4`, bordure `--jp-brand-color2`) ; liseré d'accent à gauche des lignes
+  de l'arbre ; indicateur « › » discret, accentué au survol, sur les résultats de recherche, l'historique et les colonnes du
+  dialogue SELECT. Rien d'autre ne change (couleurs, icônes, mise en page, comportements). Libellés **dans les deux langues** :
+  « Exporter en CSV » / « Export to CSV » (voir D-58), « Charger un script SQL » / « Load a SQL script »,
+  « Sauvegarder en SQL » / « Save as SQL ». Fichiers : le sélecteur de lecture ne montre que les dossiers et les `.sql`
+  (insensible à la casse, `extensionFilter`) ; à l'écriture l'extension est imposée et rappelée dans la boîte (pas de liste de
+  fichiers : le nom est saisi, le fichier va dans le répertoire courant, D-55).
+- **D-57** — 2026-11-27 — **Deux wheels dans chaque release** (demande de l'utilisateur : environnement JupyterLab sans accès
+  réseau ni droits sur conda). En plus du wheel de l'extension, un wheel **« tout compris »** : l'extension et **toutes** ses
+  dépendances Python (`jupyter_server`, `vertica-python`… une soixantaine de paquets ; ni Python ni JupyterLab), pour **Python 3.14
+  / Linux x86_64 (manylinux 2.28)**, construit par `tools/build_fat_wheel.py`. Un seul fichier remplace le zip multi-fichiers
+  essayé en bêta. Choix de construction : contenu et `.dist-info` de chaque dépendance rangés sous `<ext>.data/purelib|platlib`
+  (pip refuse plusieurs `.dist-info` à la racine d'un wheel) donc `pip list`/`pip check`/`importlib.metadata` voient chaque
+  dépendance et `pip uninstall` retire tout ; `Requires-Dist` retirés (rien n'est cherché sur un index) ; étiquette
+  `cp314-cp314-manylinux_2_28_x86_64` (pip refuse une autre version de Python ou plateforme plutôt que d'installer de mauvais
+  binaires). Le workflow l'installe **sans réseau dans un Python 3.14 vierge** avant publication et propose un **essai sans
+  publication** (case « Publier la release » décochée). Précaution documentée : en `--user`, les dépendances embarquées passent
+  avant celles de l'environnement. Les scripts de commande des dépendances ne sont pas créés.
+- **D-58** — 2026-11-27 — **Le bouton CSV suit la langue** : « Exporter en CSV » (français) et « Export to CSV » (anglais), à la
+  demande de l'utilisateur (corrige D-56, qui le gardait en anglais dans les deux langues).
+- **D-59** — 2026-11-27 — **Lot 11 : filtres et tris des tableaux, éditeur SQL à plusieurs requêtes** (demande de l'utilisateur).
+  *Tableaux* : sous chaque en-tête (aperçu, résultat SQL, statistiques), une zone de **filtre libre** avec auto-complétion (natif
+  `<datalist>`, valeurs de l'échantillon, 50 au plus) et un **tri** au clic sur le nom (croissant, décroissant, aucun). Tout est
+  **local, sur les lignes en mémoire** : aucune requête, aucune route nouvelle. Syntaxe volontairement courte : texte = contient
+  (casse ignorée), `=`, `!`, `>` `>=` `<` `<=`, `NULL`/`!NULL`, `a|b` ; NULL n'est jamais « contenu » (il faut `NULL`) ; NULL toujours
+  en dernier au tri. Les filtres se combinent en ET ; un nouveau résultat remet tout à zéro, « Lignes suivantes » les conserve ;
+  « Exporter en CSV » suit filtres et tri. Statistiques : filtre sur le texte affiché, tri et comparaisons sur la valeur
+  numérique (le taux de NULL en pourcentage). *Éditeur* : plusieurs requêtes séparées par `;` ; « Exécuter » lance la
+  **sélection**, sinon la **requête sous le curseur** (les espaces et commentaires qui la précèdent lui appartiennent, un curseur
+  juste après son `;` aussi), sinon la **première** (curseur dans les espaces après la dernière requête ou entre deux `;`). Une
+  exécution = une requête (le serveur refuse toujours plusieurs requêtes, son message dit désormais d'en sélectionner une
+  seule). Seule la requête lancée entre dans l'historique ; la carte du résultat la rappelle. **Chargement d'un fichier** : tout
+  le texte dans l'éditeur, **rien dans l'historique** (pas même le brouillon remplacé : lecture littérale de la demande ; le
+  rappel depuis l'historique garde, lui, le brouillon). Remplace EXG-L8-09 (choix du texte lancé) et EXG-L9-06/07 (chargement).
+- **D-60** — 2026-11-27 — **Lot 12 : mise en œuvre de l'audit UX** (accord de l'utilisateur sur l'ensemble des propositions de
+  `docs/archives/audit-ux.md`, y compris les libellés G1 qu'il avait lui-même fixés au lot 10). Choix notables : *recherche* (C1) : les
+  deux sources restent distinctes (arbre filtré des schémas chargés, résultats des autres schémas) parce qu'elles viennent de
+  données différentes ; on les rend lisibles (groupes, terme en gras, libellé de l'arbre) plutôt que de remplacer l'arbre.
+  *Copie* (E1) : sélection en coordonnées d'affichage (suit filtre et tri), TSV collable dans un tableur, NULL vide ; menu
+  contextuel propre au tableau (le menu de JupyterLab ne sait pas viser une cellule). *Largeurs et sélection* (E3) : état par
+  onglet, sans effet sur le cache des lignes visibles (compteur de version séparé). *Erreur SQL* (F1) : position lue dans
+  « at character N » ou « Position: N », best-effort ; sans position, seul le bloc d'erreur change. *Fichiers* (B1) : boîte
+  propre à l'extension (nom + dossier modifiable) au lieu de `InputDialog`. *Nom de fichier* (B2) : `AAAA-MM-JJ_HH-MM-SS`
+  (remplace `AAAAMMJJ-HHMMSS` de D-55). *Contrastes* : teintes mélangées au texte du thème pour les niveaux de NULL.
+  Mesures : 10 éléments, ratios 4,59 à 16 (clair) et 5,64 à 12,5 (sombre) ; panneau sans débordement à 250 px (largeur
+  minimale de la barre latérale JupyterLab).
+- **D-61** — 2026-11-27 — **Lot 13 spécifié : auto-complétion SQL pour `SELECT *` et jointures** (demande de l'utilisateur, product
+  owner : questions posées puis spécification à valider). Décisions : `SELECT *` seulement **en début de requête** quand le
+  texte est un nom de table seul (pas après `FROM`) ; jointures par **heuristique noms et types** (pas de clés étrangères Vertica
+  dans cette version, pas de route serveur nouvelle) ; **INNER JOIN** seulement ; « proche » au niveau **raisonnable**
+  (identique, `id` ↔ `<table>_id`, singulier/pluriel ; pas de distance d'écriture). **Alias générés** pour la table ajoutée
+  (accord ultérieur de l'utilisateur, Q-19 tranchée) ; les deux tranches livrées ensemble ; noms de tables proposés après `FROM`/`JOIN`. Liste d'exclusion des colonnes génériques
+  (dates de création, libellés…) pour limiter les faux positifs. Découpé en trois tranches (`SELECT *`, jointures, réglages).
+  Fiche `specs/lot-13-completion-select-jointures.md`, en attente de validation avant tout code.
+- **D-62** — 2026-11-27 — **Auto-complétion SQL : schéma systématique et plus de `LIMIT`** (retours de l'utilisateur après la 0.4.0).
+  (1) Toute table ajoutée par l'auto-complétion est écrite **avec son schéma** (`public.clients`), après `FROM`, `JOIN` et en début de
+  requête ; seule exception : un nom déjà précédé d'un schéma saisi. (2) Le `SELECT *` généré **ne contient plus de `LIMIT`** (le
+  plafond d'affichage de l'éditeur, « Lignes max. », protège déjà l'écran) ; le réglage `selectDefaultLimit` ne sert plus qu'à la boîte
+  « Générer un SELECT ». Remplace la limite par défaut de 100 de D-61.
+- **D-63** — 2026-11-27 — **Auto-complétion SQL : le schéma écrit est celui où la table est trouvée ; plus de `LIMIT 100` dans « Requête SQL »**
+  (retours de l'utilisateur sur D-62). (1) Un nom non qualifié est cherché dans le schéma par défaut **et dans tous les schémas**
+  (recherche globale existante, à partir de 2 caractères) ; chaque proposition est écrite avec son propre schéma ; hors schéma par
+  défaut, le libellé contient le schéma ; schéma par défaut d'abord. Révise Q-20 (« schéma par défaut seulement »). (2) Le
+  `SELECT *` pré-rempli par « Requête SQL » du menu contextuel n'a plus de `LIMIT 100`, comme celui de l'auto-complétion.
+- **D-64** — 2026-11-28 — **Lot 14 spécifié : authentification Kerberos et LDAP** (demande de l'utilisateur, product owner : parcours
+  décrit puis questions). Décisions : tentative actuelle **toujours en premier** ; la suite seulement sur échec d'authentification ;
+  **sonde de négociation** (première demande d'authentification de Vertica : aucune / mot de passe / Kerberos / OAuth ; LDAP est
+  indiscernable d'un mot de passe côté client) pour ordonner les méthodes ; login par la variable d'environnement `kerberos_user_name` puis
+  saisie, domaine par défaut par `KERBEROS_DEFAULT_REALM` ; Kerberos si `krb5.conf` présent, avec `kinit` si aucun ticket valide ; LDAP ensuite. **Tests par simulation + script de
+  diagnostic** à lancer chez l'utilisateur ; **mot de passe jamais conservé** ; **un seul essai** par méthode (pas
+  d'enchaînement avec un mot de passe refusé, pour ne pas verrouiller le compte). Livraison en trois tranches (socle et LDAP,
+  sonde et diagnostic, Kerberos). Fiche `specs/lot-14-authentification-kerberos-ldap.md`, en attente de validation.
+
+- **D-65** — 2026-11-28 — **Lot 14 réalisé (tranches 1 à 3, testé par simulation)** : module `auth.py` (sonde de la première demande
+  d'authentification du serveur, `klist`/`kinit` avec mot de passe sur l'entrée standard, un seul essai par méthode, repli LDAP
+  seulement si Kerberos échoue pour une autre cause qu'un mot de passe refusé) ; routes `GET /connections/<nom>/auth-info` et
+  `POST /connections/<nom>/authenticate` ; boîte « Authentification requise » (login mémorisé, mot de passe jamais conservé) ;
+  reprise automatique de la requête SQL, y compris sur la session d'écriture. Défauts retenus : `KRB5_CONFIG` (sinon
+  `/etc/krb5.conf`), avertissement sans blocage si la connexion n'est pas chiffrée, module `kerberos` seulement dans
+  `environment.yml` (pas dans le wheel « tout compris »), cache de tickets par défaut. Le comportement réel de la sonde reste à
+  confirmer avec `tools/diagnose_auth.py` (B23) ; en cas d'échec de la sonde, Kerberos puis LDAP sont essayés.
+
+- **D-66** — 2026-11-29 — **Allègement des dépendances** (branche `chore/allegement-dependances`, pré-version `0.5.1-beta.1`) :
+  retraits appliqués listés dans `docs/dependances.md` § 6 ; `lib0` et `vscode-languageserver-protocol` conservés (compilation) ;
+  `pytest-cov`, `verticapy`, `python-docx`, `pre-commit` conservés en attendant décision.
+- **D-67** — 2026-12-01 — **Aucun flux vers l'extérieur, vérifié** : `test_aucun_reseau.py` contrôle le code livré (paquet,
+  `tools/`, `src/`) : URL externes, modules réseau, appels du navigateur, téléchargements. Exception documentée :
+  `tools/build_fat_wheel.py` (`pip download`), à trancher (`docs/securite-reseau.md`). Le contrôle réel du poste relève du
+  pare-feu/proxy et des miroirs internes, hors du dépôt.
+- **D-68** — 2026-12-01 — **Blocage des connexions vers Internet** : le processus serveur de l'extension installe un hook d'audit
+  Python (`reseau.py`) qui refuse tout `socket.connect` vers une adresse publique (boucle locale, réseaux privés autorisés).
+  Le contrôle du code livré (D-67) est conservé. `tools/build_fat_wheel.py` (`pip download`) est un outil de construction hors
+  poste : **gardé**. Limites documentées dans `docs/securite-reseau.md` (noyaux, DNS, sortie du poste). À valider sur le pod :
+  Vertica interne se connecte bien.
+
+- **D-69** — 2026-12-01 — **Cache du catalogue** (P-12) : `Catalog` garde par connexion schémas, objets, genres et colonnes, lus de
+  `v_catalog` (`schemata`, `tables`, `views`, `columns`, `view_columns`) ; vide au démarrage, rempli au premier besoin, 24 h, ⟳ vide et
+  relit. Les objets arrivent avant les colonnes (chargement en arrière-plan) ; les méthodes qui ont besoin des colonnes attendent
+  la fin. Les projections (`v_monitor`) ne sont jamais dans le cache. La fiche d'objet reste en requête directe. Côté navigateur, la
+  génération du catalogue (`catalog-generation.ts`) vide les caches de l'auto-complétion après ⟳. Limite connue : le chargement passe
+  par la même file d'exécution que les requêtes de la connexion, donc les requêtes SQL de cette connexion attendent pendant le
+  chargement des colonnes ; à mesurer sur le vrai Vertica (≈ 100 000 colonnes).
+
+- **D-70** — 2026-12-02 — **Reste à faire traité** : (1) colonnes chargées **par schéma** à la demande, le chargement global
+  passe en arrière-plan (P-19) ; (2) délai des chargements du catalogue porté à 600 s (P-18) ; (3) « Actualiser ce schéma » :
+  route `POST connections/<nom>/schemas/<schéma>/catalog/refresh`, entrée du menu contextuel (P-12) ; (4) insertion uniquement
+  dans la fenêtre active, notebook ou fenêtre SQL (P-14) ; (5) estimation de taille à la demande dans la confirmation (P-15) ;
+  (6) menu contextuel par thèmes : Copier | Insérer et générer | Explorer | Filtrer | Catalogue (P-17) ; (7) aides refondues :
+  « L'essentiel » en tête, sections repliables (P-16) ; (8) boutons d'erreur qui passent à la ligne (P-11) ; (9) suggestions :
+  tables de la requête courante seulement, et explication visible quand une erreur vide la liste (P-13, P-20) ; (10) barre gauche :
+  état du catalogue sous la connexion, portée « Filtrer sur » lisible en une phrase. Limite : la cause exacte de la perte
+  d'auto-complétion (P-20) n'est pas reproduite sur Vertica ; le code et les tests unitaires ne la reproduisent pas.
+
+- **D-71** — 2026-12-02 — **P-15 complété pour l'aperçu** : l'estimation du nombre de lignes (`projection_storage`) n'est plus lancée
+  à l'ouverture de l'aperçu ; la fiche de l'objet affiche un bouton « Estimer le nombre de lignes » (table seulement), avec attente,
+  « Réessayer » en cas d'erreur, et deux clics rapprochés = une seule requête. D-70 n'avait traité que la confirmation des statistiques.
+  Spécification corrigée : EXG-L6-11, CA-L6-12 (lot 6).
+- **D-71** — 2026-12-02 — **Revue de la documentation et abandon du docx** : (1) la synthèse `docs/synthese-spec.docx` (générée) est
+  abandonnée au profit de `docs/synthese.md`, point d'entrée humain avec neuf schémas SVG **générés** par `tools/build_schemas.py` ;
+  (2) `tests/test_documentation.py` vérifie que les schémas sont à jour, que les liens relatifs existent et que la synthèse renvoie vers
+  chaque document ; (3) `docs/cache-catalogue.md` décrit le cache ; (4) l'audit UX et la refonte graphique sont archivés
+  (`docs/archives/`) ; (5) `questions-ouvertes.md` ne garde que les questions ouvertes (Q-26 à Q-29 ajoutées) ; (6) `A-TESTER.md` est
+  un seul tableau trié ; (7) `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, vision, architecture, règles transverses et installation sont
+  remis à jour (routes d'authentification et de cache, règle d'insertion, RT-20 et RT-21). **Constat** : les lectures du catalogue et
+  les requêtes d'une connexion partagent un seul verrou (D-10) ; une requête lancée pendant un chargement peut échouer en
+  `TIMEOUT` et la lecture des colonnes d'un schéma peut attendre le chargement global : suivi en Q-28, non corrigé.
+- **D-72** — 2026-12-02 — **Garde réseau côté navigateur** (demande de l'utilisateur) : (1) `requestAPI` refuse toute URL d'une autre
+  origine que la page (`NETWORK_BLOCKED`), avant l'envoi ; (2) `watchExternalRequests` (`PerformanceObserver`) signale, une fois par hôte,
+  les requêtes `fetch`, XHR et `sendBeacon` vers une autre origine, quelle qu'en soit la source ; (3) tests jest (origine, refus,
+  surveillance) et Galata (avertissement visible) ; (4) `test_aucun_reseau.py` couvre toujours `src/`. La surveillance **signale sans
+  bloquer** ; bloquer tout le navigateur demanderait une politique CSP `connect-src 'self'`, non activée (Q-30).
+- **D-73** — 2026-12-02 — **Deux voies, délais, limites, Vertica 26+** (demande de l'utilisateur) : (1) chaque connexion a **deux
+  verrous et deux sessions** en lecture seule : la voie *utilisateur* (aperçu, statistiques, éditeur SQL) et la voie *catalogue* ; le
+  chargement du catalogue ne retarde plus les requêtes, et inversement ; la session du catalogue s'ouvre à la demande (ou à
+  l'authentification pour un mot de passe, qui n'est pas gardé) et, si elle ne s'ouvre pas, le catalogue se **replie** sur la voie
+  utilisateur ; une connexion ouvre une session Vertica de plus ; (2) délai des requêtes ponctuelles du catalogue : **60 s** (les
+  chargements gardent 600 s, déjà au-dessus d'une minute) ; délai des requêtes de l'utilisateur : **1800 s** par défaut et au maximum
+  (`queryTimeoutSeconds`, `VEXP_QUERY_TIMEOUT_SECONDS`, `VEXP_MAX_QUERY_TIMEOUT_SECONDS`) ; les statistiques gardent 120 s ;
+  (3) limite du catalogue : la lecture serveur est déjà à **2 000 000** lignes (au-dessus de 1 000 000, inchangée) ; la limite de
+  l'**arbre** (`MAX_SCHEMA_OBJECTS`) **reste à 20 000** (demande de relèvement retirée à la revue de l'utilisateur) ; (4) **Vertica 26 et plus** est la version
+  visée (Q-26 résolue) ; les tests d'intégration automatiques restent sur la 25.4 Community, hors cible. Reste en suspens (Q-28) :
+  la lecture des colonnes d'un schéma attend la lecture globale, qui est sur la même voie.
+- **D-74** — 2026-12-02 — **Fin des pré-versions** (décision de l'utilisateur) : plus de versions bêta (`X.Y.Z-betaN`). La prochaine
+  version publiée sera la **0.6.0**, sans pré-version intermédiaire. Les versions déjà publiées (0.5.1-beta.1 à beta.3) restent telles
+  quelles. Conséquence : la version de `package.json` passe à `0.6.0` seulement au moment de la publication, et la section du changelog
+  s'intitule `## 0.6.0 — date`. Le critère de passage à une 1.0 (Q-27) reste à définir.
+- **D-75** — 2026-12-02 — **Authentification et bloc d'erreur** (demande de l'utilisateur) : (1) dans la boîte d'authentification,
+  Entrée valide le formulaire ; le pied de dialogue (qui captait Entrée et annulait) est supprimé, « Annuler » reste dans le formulaire
+  et la croix ferme ; (2) sans ticket Kerberos, « Se connecter » est mis en avant et « Annuler » devient discret
+  (`src/auth/ticket.ts`) ; (3) le bouton « Copier l'erreur » est retiré du bloc d'erreur, avec ses libellés (EXG-L12-15 mise à jour).
+  Le détail technique reste repliable.
+- **D-C1** — 2026-12-03 — **Build et installation par conda uniquement** (demande de l'utilisateur ; remplace D-07 pour la
+  distribution) : (1) le paquet est une recette conda (`conda-recipe/meta.yaml`, `noarch: python`) construite par `conda-build` via
+  `make package` ; (2) `make install` installe ce paquet dans l'environnement actif (`conda install --offline` depuis `dist/conda`) à la
+  place de `pip install -e` ; (3) la release publie **un** fichier `.conda` et `SHA256SUMS.txt` : plus de wheel pip ni de wheel
+  « tout compris » (`tools/build_fat_wheel.py` supprimé ; CA-L10-06 retiré, son test vérifie l'absence de l'outil) ; (4) `environment.yml`
+  corrigé (`jupyter_server` : le nom conda est avec underscore, l'ancien nom ne se résolvait pas) et complété par `conda-build` et `conda`.
+  Vérifié ici avec micromamba 2.3.2 : construction, installation et chargement des deux extensions (0.6.1, « OK »). Limites : la recette
+  appelle `pip` *dans* conda-build pour installer le paquet (aucun pip hors de la recette) ; la procédure hors ligne n'est pas validée
+  (B19) ; le module `kerberos` n'est pas une dépendance déclarée du paquet ; les workflows CI n'ont pas encore tourné sur cette version.

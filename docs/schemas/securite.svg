@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="560" viewBox="0 0 1000 560" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Les garde-fous</title>
+<desc id="d">Cinq garde-fous empilés : aucun secret au navigateur, lecture seule, requêtes bornées, noms quotés, pas d'accès à Internet.</desc>
+<defs><marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/></marker></defs>
+<rect width="1000" height="560" fill="#ffffff"/>
+<text x="500" y="30" font-size="18" fill="#1f2937" text-anchor="middle" font-weight="700">Les cinq garde-fous</text>
+<rect x="20" y="55" width="960" height="72" rx="10" fill="#fee2e2" fill-opacity="0.6" stroke="#dc2626" stroke-width="1.5"/>
+<text x="40" y="85" font-size="15" fill="#1f2937" text-anchor="start" font-weight="700">1  Aucun secret au navigateur ni dans les journaux</text>
+<text x="40" y="109" font-size="12" fill="#4b5563" text-anchor="start">mot de passe, jeton, ticket : jamais renvoyés ; le mot de passe de la boîte n'est pas gardé</text>
+<rect x="20" y="139" width="960" height="72" rx="10" fill="#fef3c7" fill-opacity="0.6" stroke="#d97706" stroke-width="1.5"/>
+<text x="40" y="169" font-size="15" fill="#1f2937" text-anchor="start" font-weight="700">2  Lecture seule par défaut</text>
+<text x="40" y="193" font-size="12" fill="#4b5563" text-anchor="start">sessions en lecture seule ; modification = éditeur SQL, confirmée, session séparée</text>
+<rect x="20" y="223" width="960" height="72" rx="10" fill="#dbeafe" fill-opacity="0.6" stroke="#2563eb" stroke-width="1.5"/>
+<text x="40" y="253" font-size="15" fill="#1f2937" text-anchor="start" font-weight="700">3  Tout est borné et annulable</text>
+<text x="40" y="277" font-size="12" fill="#4b5563" text-anchor="start">lignes, temps, taille d'échantillon : plafonds côté serveur, le navigateur ne les contourne pas</text>
+<rect x="20" y="307" width="960" height="72" rx="10" fill="#ede9fe" fill-opacity="0.6" stroke="#7c3aed" stroke-width="1.5"/>
+<text x="40" y="337" font-size="15" fill="#1f2937" text-anchor="start" font-weight="700">4  Noms quotés, valeurs liées</text>
+<text x="40" y="361" font-size="12" fill="#4b5563" text-anchor="start">un nom du navigateur est revalidé dans le catalogue puis quoté ; jamais de SQL concaténé</text>
+<rect x="20" y="391" width="960" height="72" rx="10" fill="#dcfce7" fill-opacity="0.6" stroke="#16a34a" stroke-width="1.5"/>
+<text x="40" y="421" font-size="15" fill="#1f2937" text-anchor="start" font-weight="700">5  Aucune connexion vers Internet</text>
+<text x="40" y="445" font-size="12" fill="#4b5563" text-anchor="start">code vérifié par un test ; serveur : adresses publiques refusées ; navigateur : requêtes limitées au serveur Jupyter, les autres signalées</text>
+<text x="20" y="489" font-size="12" fill="#4b5563" text-anchor="start" font-style="italic">Limites du garde-fou 5 : le serveur ne couvre pas les noyaux ni les autres processus du poste ; le navigateur signale sans bloquer (pare-feu et</text>
+<text x="20" y="507" font-size="12" fill="#4b5563" text-anchor="start" font-style="italic">miroirs internes restent nécessaires). Détail : docs/securite-reseau.md.</text>
+</svg>

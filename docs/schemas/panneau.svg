@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="640" viewBox="0 0 1000 640" role="img" aria-labelledby="t d" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+<title id="t">Le panneau de gauche</title>
+<desc id="d">Maquette du panneau Vertica : en-tête, connexion, état du catalogue, recherche, arbre, et menu contextuel par thèmes.</desc>
+<defs><marker id="fleche" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#374151"/></marker></defs>
+<rect width="1000" height="640" fill="#ffffff"/>
+<text x="500" y="30" font-size="18" fill="#1f2937" text-anchor="middle" font-weight="700">Le panneau de gauche et son menu contextuel</text>
+<rect x="30" y="55" width="300" height="560" rx="10" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<rect x="30" y="55" width="300" height="34" rx="10" fill="#f3f4f6" fill-opacity="1" stroke="#6b7280" stroke-width="1.5"/>
+<text x="44" y="77" font-size="13" fill="#1f2937" text-anchor="start" font-weight="700">Vertica</text>
+<rect x="180" y="61" width="30" height="22" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="195" y="77" font-size="12" fill="#1f2937" text-anchor="middle">SQL</text>
+<rect x="216" y="61" width="30" height="22" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="231" y="77" font-size="12" fill="#1f2937" text-anchor="middle">⟳</text>
+<rect x="252" y="61" width="30" height="22" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="267" y="77" font-size="12" fill="#1f2937" text-anchor="middle">⋯</text>
+<rect x="288" y="61" width="30" height="22" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="303" y="77" font-size="12" fill="#1f2937" text-anchor="middle">?</text>
+<text x="44" y="117" font-size="11" fill="#4b5563" text-anchor="start">Connexion</text>
+<rect x="44" y="123" width="272" height="26" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="54" y="141" font-size="12" fill="#1f2937" text-anchor="start">prod  ▾</text>
+<text x="44" y="169" font-size="11" fill="#16a34a" text-anchor="start">Catalogue à jour · chargé à 10:42 · 4 200 objets</text>
+<rect x="44" y="179" width="272" height="26" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="54" y="197" font-size="12" fill="#9ca3af" text-anchor="start">Rechercher dans l'arbre</text>
+<text x="44" y="225" font-size="11" fill="#4b5563" text-anchor="start">Filtrer sur</text>
+<rect x="44" y="231" width="130" height="24" rx="5" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1"/>
+<text x="54" y="248" font-size="12" fill="#1f2937" text-anchor="start">Tout  ▾</text>
+<rect x="186" y="231" width="130" height="24" rx="12" fill="#dbeafe" fill-opacity="1" stroke="#2563eb" stroke-width="1"/>
+<text x="198" y="248" font-size="11" fill="#1f2937" text-anchor="start">Schéma : ventes  ✕</text>
+<rect x="38" y="277" width="284" height="24" rx="4" fill="#f3f4f6" fill-opacity="1" stroke="#6b7280" stroke-width="0.8"/>
+<text x="48" y="294" font-size="12" fill="#1f2937" text-anchor="start">▾  public</text>
+<rect x="38" y="305" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="64" y="322" font-size="12" fill="#1f2937" text-anchor="start">▸  clients  (table)</text>
+<rect x="38" y="333" width="284" height="24" rx="4" fill="#dbeafe" fill-opacity="1" stroke="#2563eb" stroke-width="0.8"/>
+<text x="64" y="350" font-size="12" fill="#1f2937" text-anchor="start">▾  commandes  (table)</text>
+<rect x="38" y="361" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="80" y="378" font-size="12" fill="#1f2937" text-anchor="start">id  · int</text>
+<rect x="38" y="389" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="80" y="406" font-size="12" fill="#1f2937" text-anchor="start">client_id  · int</text>
+<rect x="38" y="417" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="64" y="434" font-size="12" fill="#1f2937" text-anchor="start">▸  v_clients  (vue)</text>
+<rect x="38" y="445" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="48" y="462" font-size="12" fill="#1f2937" text-anchor="start">▸  ventes</text>
+<rect x="38" y="473" width="284" height="24" rx="4" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="0.8"/>
+<text x="48" y="490" font-size="12" fill="#1f2937" text-anchor="start">▸  stock</text>
+<text x="180" y="595" font-size="11" fill="#4b5563" text-anchor="middle">Chargement à la demande, pagination « Charger plus »</text>
+<text x="390" y="136" font-size="13" fill="#1f2937" text-anchor="start" font-weight="700">Clic droit sur une table ou un schéma</text>
+<rect x="390" y="150" width="250" height="262" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
+<rect x="396" y="158" width="238" height="50" rx="5" fill="#dbeafe" fill-opacity="0.7" stroke="#2563eb" stroke-width="0.8"/>
+<text x="406" y="176" font-size="12" fill="#1f2937" text-anchor="start">Copier le nom</text>
+<text x="406" y="198" font-size="12" fill="#1f2937" text-anchor="start">Copier le nom avec schéma</text>
+<text x="632" y="172" font-size="10" fill="#4b5563" text-anchor="end" font-style="italic">Copier</text>
+<rect x="396" y="214" width="238" height="50" rx="5" fill="#dcfce7" fill-opacity="0.7" stroke="#16a34a" stroke-width="0.8"/>
+<text x="406" y="232" font-size="12" fill="#1f2937" text-anchor="start">Insérer le nom</text>
+<text x="406" y="254" font-size="12" fill="#1f2937" text-anchor="start">Générer un SELECT</text>
+<text x="632" y="228" font-size="10" fill="#4b5563" text-anchor="end" font-style="italic">Insérer et générer</text>
+<rect x="396" y="270" width="238" height="72" rx="5" fill="#fef3c7" fill-opacity="0.7" stroke="#d97706" stroke-width="0.8"/>
+<text x="406" y="288" font-size="12" fill="#1f2937" text-anchor="start">Prévisualiser</text>
+<text x="406" y="310" font-size="12" fill="#1f2937" text-anchor="start">Statistiques</text>
+<text x="406" y="332" font-size="12" fill="#1f2937" text-anchor="start">Requête SQL</text>
+<text x="632" y="284" font-size="10" fill="#4b5563" text-anchor="end" font-style="italic">Explorer</text>
+<rect x="396" y="348" width="238" height="28" rx="5" fill="#ede9fe" fill-opacity="0.7" stroke="#7c3aed" stroke-width="0.8"/>
+<text x="406" y="366" font-size="12" fill="#1f2937" text-anchor="start">Limiter le filtre à ce schéma</text>
+<text x="632" y="362" font-size="10" fill="#4b5563" text-anchor="end" font-style="italic">Filtrer</text>
+<rect x="396" y="382" width="238" height="28" rx="5" fill="#fee2e2" fill-opacity="0.6" stroke="#dc2626" stroke-width="0.8"/>
+<text x="406" y="401" font-size="12" fill="#1f2937" text-anchor="start">Actualiser ce schéma  (sur un schéma)</text>
+<text x="632" y="394" font-size="10" fill="#4b5563" text-anchor="end" font-style="italic">Catalogue</text>
+<text x="680" y="90" font-size="14" fill="#1f2937" text-anchor="start" font-weight="700">Repères</text>
+<text x="680" y="118" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">En-tête</text>
+<text x="680" y="135" font-size="11" fill="#4b5563" text-anchor="start">SQL ouvre l'éditeur ; ⟳ vide et relit le</text>
+<text x="680" y="150" font-size="11" fill="#4b5563" text-anchor="start">catalogue ; ⋯ reconnecte ; ? ouvre l'aide.</text>
+<text x="680" y="184" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">État du catalogue</text>
+<text x="680" y="201" font-size="11" fill="#4b5563" text-anchor="start">Chargé, en cours, ou en erreur ; sert à</text>
+<text x="680" y="216" font-size="11" fill="#4b5563" text-anchor="start">comprendre pourquoi des suggestions manquent.</text>
+<text x="680" y="250" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">Portée du filtre</text>
+<text x="680" y="267" font-size="11" fill="#4b5563" text-anchor="start">« Tout » ou un seul type ; le schéma ciblé</text>
+<text x="680" y="282" font-size="11" fill="#4b5563" text-anchor="start">s'affiche en pastille, la croix le retire.</text>
+<text x="680" y="316" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">Arbre</text>
+<text x="680" y="333" font-size="11" fill="#4b5563" text-anchor="start">Double-clic : aperçu d'une table ou d'une vue,</text>
+<text x="680" y="348" font-size="11" fill="#4b5563" text-anchor="start">insertion du nom pour un schéma ou une colonne.</text>
+<text x="680" y="382" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">Menu contextuel</text>
+<text x="680" y="399" font-size="11" fill="#4b5563" text-anchor="start">Cinq thèmes : copier, insérer et générer,</text>
+<text x="680" y="414" font-size="11" fill="#4b5563" text-anchor="start">explorer, filtrer, catalogue.</text>
+<text x="680" y="448" font-size="12" fill="#1f2937" text-anchor="start" font-weight="700">Insertion</text>
+<text x="680" y="465" font-size="11" fill="#4b5563" text-anchor="start">Le nom va dans le notebook ou la fenêtre SQL</text>
+<text x="680" y="480" font-size="11" fill="#4b5563" text-anchor="start">active, nulle part ailleurs.</text>
+</svg>

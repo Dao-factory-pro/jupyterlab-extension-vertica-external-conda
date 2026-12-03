@@ -1,0 +1,569 @@
+"""Catalogue Vertica : schemas, tables, vues, colonnes, recherche (lots 2 et 14, P-12/P-18/P-19).
+
+Regles :
+- RT-02 : les noms recus sont **toujours** des parametres lies, jamais du SQL concatene ;
+- RT-09 : pagination ``offset``/``limit`` avec ``hasMore`` ;
+- EXG-L2-07 : seules les vues de ``v_catalog`` sont interrogees (aucune table utilisateur) ;
+- EXG-L2-08 : la recherche par sous-chaine est litterale (pas de ``LIKE``).
+
+Cache (P-12, D-69) : par connexion, vide au demarrage du serveur, rempli au premier besoin,
+valable 24 h, actualisable en entier ou par schema. Les objets (schemas, tables, vues) se
+chargent d'abord ; les colonnes se chargent **par schema a la demande** (un schema n'attend
+pas les colonnes des autres) et, en arriere-plan, pour tout le catalogue.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+from typing import Any, Literal, Protocol
+
+from .errors import ExplorerError
+from .execution import ExecutionResult
+from .sqlgen import build_select, validate_limit
+
+Kind = Literal["table", "view", "all"]
+
+DEFAULT_PAGE_SIZE = 200
+MAX_PAGE_SIZE = 1000  # plafond applique cote serveur (RT-09)
+MAX_COLUMNS = 10_000  # Vertica limite une table a 9 800 colonnes
+MIN_SEARCH_LENGTH = 2
+CATALOG_TIMEOUT_SECONDS = 60  # requetes ponctuelles (fiche d'objet) : 1 minute
+# Chargements du catalogue (P-18) : un gros catalogue peut prendre plusieurs minutes.
+CATALOG_LOAD_TIMEOUT_SECONDS = 600
+CATALOG_TTL_SECONDS = 24 * 3600
+MAX_CATALOG_ROWS = 2_000_000
+
+# --- Requetes ponctuelles (fiche d'objet, hors cache) ----------------------------------
+SQL_INFO_TABLE = (
+    "SELECT is_temp_table, create_time FROM v_catalog.tables "
+    "WHERE table_schema = %s AND table_name = %s"
+)
+SQL_INFO_VIEW = (
+    "SELECT create_time FROM v_catalog.views WHERE table_schema = %s AND table_name = %s"
+)
+
+# --- Chargement du cache (v_catalog uniquement) -----------------------------------------
+SQL_LOAD_SCHEMAS = "SELECT schema_name, is_system_schema FROM v_catalog.schemata"
+SQL_LOAD_TABLES = "SELECT table_schema, table_name FROM v_catalog.tables"
+SQL_LOAD_VIEWS = "SELECT table_schema, table_name FROM v_catalog.views"
+SQL_LOAD_TABLE_COLUMNS = (
+    "SELECT table_schema, table_name, column_name, data_type, is_nullable, ordinal_position "
+    "FROM v_catalog.columns"
+)
+SQL_LOAD_VIEW_COLUMNS = (
+    "SELECT table_schema, table_name, column_name, data_type, ordinal_position "
+    "FROM v_catalog.view_columns"
+)
+# Les memes, pour un seul schema (parametre lie).
+SQL_LOAD_TABLES_OF = "SELECT table_schema, table_name FROM v_catalog.tables WHERE table_schema = %s"
+SQL_LOAD_VIEWS_OF = "SELECT table_schema, table_name FROM v_catalog.views WHERE table_schema = %s"
+SQL_LOAD_TABLE_COLUMNS_OF = (
+    "SELECT table_schema, table_name, column_name, data_type, is_nullable, ordinal_position "
+    "FROM v_catalog.columns WHERE table_schema = %s"
+)
+SQL_LOAD_VIEW_COLUMNS_OF = (
+    "SELECT table_schema, table_name, column_name, data_type, ordinal_position "
+    "FROM v_catalog.view_columns WHERE table_schema = %s"
+)
+
+ALL_QUERIES = {
+    "info_table": SQL_INFO_TABLE,
+    "info_view": SQL_INFO_VIEW,
+    "load_schemas": SQL_LOAD_SCHEMAS,
+    "load_tables": SQL_LOAD_TABLES,
+    "load_views": SQL_LOAD_VIEWS,
+    "load_table_columns": SQL_LOAD_TABLE_COLUMNS,
+    "load_view_columns": SQL_LOAD_VIEW_COLUMNS,
+    "load_tables_of": SQL_LOAD_TABLES_OF,
+    "load_views_of": SQL_LOAD_VIEWS_OF,
+    "load_table_columns_of": SQL_LOAD_TABLE_COLUMNS_OF,
+    "load_view_columns_of": SQL_LOAD_VIEW_COLUMNS_OF,
+}
+
+
+class SupportsExecute(Protocol):
+    async def execute(
+        self,
+        connection: str,
+        sql: str,
+        params: Any = None,
+        *,
+        max_rows: int,
+        timeout: float,
+        channel: str = "user",
+    ) -> ExecutionResult: ...
+
+
+def _not_found(what: str, name: str) -> ExplorerError:
+    return ExplorerError("OBJECT_NOT_FOUND", f"{what} introuvable : {name}", "")
+
+
+def _failed(task: asyncio.Task[Any]) -> bool:
+    return not task.cancelled() and task.exception() is not None
+
+
+def _matches(q: str, text: str) -> bool:
+    """Recherche par sous-chaine litterale, insensible a la casse (EXG-L2-08)."""
+    return q.lower() in text.lower()
+
+
+class _Entry:
+    """Catalogue d'une connexion : schemas, objets, colonnes et les taches qui les chargent."""
+
+    def __init__(self, loaded_at: float) -> None:
+        self.loaded_at = loaded_at
+        self.schemas: dict[str, bool] = {}  # nom -> schema systeme ?
+        self.objects: dict[str, list[tuple[str, str]]] = {}  # schema -> [(nom, genre)]
+        self.kinds: dict[tuple[str, str], str] = {}  # (schema, nom) -> genre
+        self.columns: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self.columns_ready_schemas: set[str] = set()  # schemas dont les colonnes sont chargees
+        self.objects_task: asyncio.Task[None] | None = None
+        self.columns_task: asyncio.Task[None] | None = None
+        self.schema_tasks: dict[str, asyncio.Task[None]] = {}
+        self.columns_error: BaseException | None = None
+        self.columns_loaded = False
+
+    def cancel(self) -> None:
+        tasks = [self.objects_task, self.columns_task, *self.schema_tasks.values()]
+        for task in tasks:
+            if task is not None and not task.done():
+                task.cancel()
+
+
+class Catalog:
+    """Lecture du catalogue via le moteur d'execution du lot 1, servie par un cache par connexion.
+
+    - ``schemas``, ``objects``, ``search`` attendent schemas, tables et vues ;
+    - ``columns`` et ``search_columns(schema=…)`` attendent les colonnes **de ce schema** ;
+      ``search_columns`` sans schema attend toutes les colonnes ;
+    - ``object_info`` (type temporaire, date de creation) reste une requete directe.
+    """
+
+    def __init__(
+        self,
+        executor: SupportsExecute,
+        timeout: float = CATALOG_TIMEOUT_SECONDS,
+        *,
+        clock: Callable[[], float] = time.time,
+        ttl_seconds: float = CATALOG_TTL_SECONDS,
+    ):
+        self._executor = executor
+        self._timeout = timeout
+        self._clock = clock
+        self._ttl = ttl_seconds
+        self._entries: dict[str, _Entry] = {}
+
+    async def _query(
+        self,
+        connection: str,
+        sql: str,
+        params: tuple[Any, ...],
+        max_rows: int,
+        timeout: float | None = None,
+    ) -> list[tuple[Any, ...]]:
+        result = await self._executor.execute(
+            connection,
+            sql,
+            params,
+            max_rows=max_rows,
+            timeout=timeout or self._timeout,
+            channel="catalog",
+        )
+        return result.rows
+
+    # -- cache : entree et etat --------------------------------------------------------
+    def _entry(self, connection: str) -> _Entry:
+        """Entree valide ; creee et chargee si absente ou expiree."""
+        entry = self._entries.get(connection)
+        if entry is not None and self._clock() - entry.loaded_at < self._ttl:
+            return entry
+        if entry is not None:
+            entry.cancel()
+        entry = _Entry(self._clock())
+        self._entries[connection] = entry
+        entry.objects_task = asyncio.ensure_future(self._load_objects(connection, entry))
+        entry.columns_task = asyncio.ensure_future(self._load_columns(connection, entry))
+        return entry
+
+    def _drop(self, connection: str, entry: _Entry) -> None:
+        if self._entries.get(connection) is entry:
+            del self._entries[connection]
+
+    async def _objects_ready(self, connection: str) -> _Entry:
+        entry = self._entry(connection)
+        assert entry.objects_task is not None
+        try:
+            await asyncio.shield(entry.objects_task)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            self._drop(connection, entry)
+            raise
+        return entry
+
+    async def _all_columns_ready(self, connection: str) -> _Entry:
+        entry = await self._objects_ready(connection)
+        assert entry.columns_task is not None
+        try:
+            await asyncio.shield(entry.columns_task)
+        except asyncio.CancelledError:
+            raise
+        if entry.columns_error is not None:
+            error = entry.columns_error
+            self._drop(connection, entry)
+            raise error
+        return entry
+
+    async def _schema_columns_ready(self, connection: str, schema: str) -> _Entry:
+        """Colonnes d'un seul schema : chargees a la demande, sans attendre les autres."""
+        entry = await self._objects_ready(connection)
+        if schema not in entry.schemas:
+            raise _not_found("Schéma", schema)
+        if entry.columns_loaded or schema in entry.columns_ready_schemas:
+            return entry
+        task = entry.schema_tasks.get(schema)
+        if task is None or task.done():
+            task = asyncio.ensure_future(self._load_schema_columns(connection, entry, schema))
+            entry.schema_tasks[schema] = task
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            entry.schema_tasks.pop(schema, None)
+            raise
+        return entry
+
+    # -- chargements -------------------------------------------------------------------
+    async def _load_objects(self, connection: str, entry: _Entry) -> None:
+        schemas = await self._query(
+            connection, SQL_LOAD_SCHEMAS, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+        )
+        entry.schemas = {str(r[0]): _as_bool(r[1]) for r in schemas}
+        for genre, sql in (("table", SQL_LOAD_TABLES), ("view", SQL_LOAD_VIEWS)):
+            rows = await self._query(
+                connection, sql, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+            )
+            for schema, name in rows:
+                entry.objects.setdefault(str(schema), []).append((str(name), genre))
+                entry.kinds[(str(schema), str(name))] = genre
+        for items in entry.objects.values():
+            items.sort()
+
+    async def _fetch_columns(
+        self, connection: str, params: tuple[Any, ...], sql_tables: str, sql_views: str
+    ) -> dict[tuple[str, str], list[dict[str, Any]]]:
+        """Colonnes lues par ``sql_*`` ; une seule forme de dictionnaire pour tous les chemins."""
+        out: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        rows = await self._query(
+            connection, sql_tables, params, MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+        )
+        for schema, name, column, dtype, nullable, position in rows:
+            out.setdefault((str(schema), str(name)), []).append(
+                {
+                    "name": str(column),
+                    "type": str(dtype),
+                    "nullable": _as_bool(nullable),
+                    "position": int(position),
+                }
+            )
+        rows = await self._query(
+            connection, sql_views, params, MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+        )
+        for schema, name, column, dtype, position in rows:
+            # v_catalog.view_columns ne donne pas la nullabilite : valeur prudente (Q-12).
+            out.setdefault((str(schema), str(name)), []).append(
+                {
+                    "name": str(column),
+                    "type": str(dtype),
+                    "nullable": True,
+                    "position": int(position),
+                }
+            )
+        for cols in out.values():
+            cols.sort(key=lambda c: c["position"])
+        return out
+
+    async def _load_columns(self, connection: str, entry: _Entry) -> None:
+        """Colonnes de tout le catalogue, en arriere-plan. Ne leve jamais : l'erreur est gardee."""
+        try:
+            assert entry.objects_task is not None
+            await entry.objects_task
+            fresh = await self._fetch_columns(
+                connection, (), SQL_LOAD_TABLE_COLUMNS, SQL_LOAD_VIEW_COLUMNS
+            )
+            # Un schema deja charge (ou actualise) a la demande reste tel quel.
+            for key, cols in fresh.items():
+                if key[0] not in entry.columns_ready_schemas:
+                    entry.columns[key] = cols
+            entry.columns_ready_schemas.update(entry.schemas)
+            entry.columns_loaded = True
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            entry.columns_error = exc
+
+    async def _replace_schema_columns(
+        self, entry: _Entry, schema: str, fresh: dict[tuple[str, str], list[dict[str, Any]]]
+    ) -> None:
+        for key in [k for k in entry.columns if k[0] == schema]:
+            del entry.columns[key]
+        entry.columns.update(fresh)
+        entry.columns_ready_schemas.add(schema)
+
+    async def _load_schema_columns(self, connection: str, entry: _Entry, schema: str) -> None:
+        fresh = await self._fetch_columns(
+            connection, (schema,), SQL_LOAD_TABLE_COLUMNS_OF, SQL_LOAD_VIEW_COLUMNS_OF
+        )
+        await self._replace_schema_columns(entry, schema, fresh)
+
+    # -- actualisation ------------------------------------------------------------------
+    async def refresh(self, connection: str) -> dict[str, Any]:
+        """Actualisation complete : le cache est jete et relu."""
+        old = self._entries.pop(connection, None)
+        if old is not None:
+            old.cancel()
+        self._entry(connection)
+        return self.status(connection)
+
+    async def refresh_schema(self, connection: str, schema: str) -> dict[str, Any]:
+        """Actualise un seul schema (objets et colonnes) sans relire le reste du catalogue."""
+        entry = await self._objects_ready(connection)
+        for task in (entry.schema_tasks.pop(schema, None),):
+            if task is not None and not task.done():
+                task.cancel()
+        # La liste des schemas est petite : on la relit, un schema nouveau est alors reconnu.
+        schemas = await self._query(
+            connection, SQL_LOAD_SCHEMAS, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+        )
+        entry.schemas = {str(r[0]): _as_bool(r[1]) for r in schemas}
+        if schema not in entry.schemas:
+            raise _not_found("Schéma", schema)
+        tables = await self._query(
+            connection,
+            SQL_LOAD_TABLES_OF,
+            (schema,),
+            MAX_CATALOG_ROWS,
+            CATALOG_LOAD_TIMEOUT_SECONDS,
+        )
+        views = await self._query(
+            connection, SQL_LOAD_VIEWS_OF, (schema,), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
+        )
+        fresh = await self._fetch_columns(
+            connection, (schema,), SQL_LOAD_TABLE_COLUMNS_OF, SQL_LOAD_VIEW_COLUMNS_OF
+        )
+        items = [(str(n), "table") for _, n in tables] + [(str(n), "view") for _, n in views]
+        for key in [k for k in entry.kinds if k[0] == schema]:
+            del entry.kinds[key]
+        for name, genre in items:
+            entry.kinds[(schema, name)] = genre
+        entry.objects[schema] = sorted(items)
+        await self._replace_schema_columns(entry, schema, fresh)
+        return self.status(connection)
+
+    def status(self, connection: str) -> dict[str, Any]:
+        """Etat du cache d'une connexion, sans rien charger."""
+        entry = self._entries.get(connection)
+        if entry is None or self._clock() - entry.loaded_at >= self._ttl:
+            return {"status": "absent", "loadedAt": None, "expiresAt": None, "counts": None}
+        objects = entry.objects_task
+        objects_done = objects is not None and objects.done()
+        objects_failed = objects_done and objects is not None and _failed(objects)
+        if entry.columns_error is not None or objects_failed:
+            state = "error"
+        elif entry.columns_loaded:
+            state = "ready"
+        elif objects_done:
+            state = "objects"
+        else:
+            state = "loading"
+        return {
+            "status": state,
+            "loadedAt": entry.loaded_at,
+            "expiresAt": entry.loaded_at + self._ttl,
+            "counts": {
+                "schemas": len(entry.schemas),
+                "objects": sum(len(v) for v in entry.objects.values()),
+                "columns": sum(len(v) for v in entry.columns.values()),
+            },
+        }
+
+    # -- schemas ------------------------------------------------------------------------
+    async def schemas(self, connection: str, include_system: bool = False) -> dict[str, Any]:
+        entry = await self._objects_ready(connection)
+        names = sorted(n for n, system in entry.schemas.items() if include_system or not system)
+        return {"schemas": [{"name": n} for n in names]}
+
+    # -- objets -------------------------------------------------------------------------
+    async def objects(
+        self,
+        connection: str,
+        schema: str,
+        *,
+        kind: Kind = "all",
+        q: str = "",
+        offset: int = 0,
+        limit: int = DEFAULT_PAGE_SIZE,
+    ) -> dict[str, Any]:
+        if kind not in ("table", "view", "all"):
+            raise ExplorerError("INVALID_REQUEST", f"Valeur de kind invalide : {kind}", "")
+        offset, limit = validate_page(offset, limit)
+        entry = await self._objects_ready(connection)
+        if schema not in entry.schemas:
+            raise _not_found("Schéma", schema)
+        selected = [
+            (name, genre)
+            for name, genre in entry.objects.get(schema, [])
+            if (kind == "all" or genre == kind) and (q == "" or _matches(q, name))
+        ]
+        page = selected[offset : offset + limit + 1]
+        items = [{"name": n, "kind": g, "comment": None} for n, g in page[:limit]]
+        return {"items": items, "offset": offset, "limit": limit, "hasMore": len(page) > limit}
+
+    # -- colonnes -----------------------------------------------------------------------
+    async def columns(self, connection: str, schema: str, name: str) -> dict[str, Any]:
+        entry = await self._schema_columns_ready(connection, schema)
+        if (schema, name) not in entry.kinds:
+            raise _not_found("Objet", f"{schema}.{name}")
+        columns = [dict(c) for c in entry.columns.get((schema, name), [])]
+        return {"columns": columns[:MAX_COLUMNS]}
+
+    # -- fiche d'un objet (EXG-L2-11) ---------------------------------------------------
+    async def object_info(self, connection: str, schema: str, name: str) -> dict[str, Any]:
+        """Type (table, table temporaire, vue) et date de creation d'un objet (requete directe)."""
+        entry = await self._objects_ready(connection)
+        genre = entry.kinds.get((schema, name))
+        if genre is None:
+            raise _not_found("Objet", f"{schema}.{name}")
+        if genre == "table":
+            rows = await self._query(connection, SQL_INFO_TABLE, (schema, name), 1)
+            temporary = bool(rows and _as_bool(rows[0][0]))
+            created = rows[0][1] if rows else None
+        else:
+            rows = await self._query(connection, SQL_INFO_VIEW, (schema, name), 1)
+            temporary = False
+            created = rows[0][0] if rows else None
+        if created is not None and hasattr(created, "isoformat"):
+            created = created.isoformat()
+        return {
+            "kind": genre,
+            "temporary": temporary,
+            "createdAt": None if created is None else str(created),
+        }
+
+    # -- SELECT -------------------------------------------------------------------------
+    async def select_sql(
+        self,
+        connection: str,
+        schema: str,
+        name: str,
+        columns: list[str],
+        limit: object,
+    ) -> dict[str, str]:
+        """Genere un SELECT apres avoir revalide objet et colonnes contre le catalogue.
+
+        ``columns`` vide = toutes les colonnes. Ordre de position du catalogue, sans doublon.
+        """
+        checked_limit = validate_limit(limit)
+        known = (await self.columns(connection, schema, name))["columns"]
+        names = [c["name"] for c in known]
+        if columns:
+            unknown = [c for c in columns if c not in names]
+            if unknown:
+                raise ExplorerError("INVALID_REQUEST", f"Colonne inconnue : {unknown[0]}", "")
+            wanted = set(columns)
+            names = [n for n in names if n in wanted]
+        if not names:
+            raise ExplorerError("INVALID_REQUEST", "L'objet n'a aucune colonne.", "")
+        return {"sql": build_select(schema, name, names, checked_limit)}
+
+    # -- recherche ----------------------------------------------------------------------
+    async def search(
+        self,
+        connection: str,
+        q: str,
+        *,
+        limit: int = 100,
+        include_system: bool = False,
+    ) -> dict[str, Any]:
+        _check_search(q, limit)
+        entry = await self._objects_ready(connection)
+        found = sorted(
+            (schema, name, genre)
+            for schema, items in entry.objects.items()
+            if include_system or not entry.schemas.get(schema, False)
+            for name, genre in items
+            if _matches(q, name)
+        )
+        return {"items": [{"schema": s, "name": n, "kind": g} for s, n, g in found[:limit]]}
+
+    async def search_columns(
+        self,
+        connection: str,
+        q: str,
+        *,
+        limit: int = 200,
+        schema: str | None = None,
+        include_system: bool = False,
+    ) -> dict[str, Any]:
+        """Colonnes (tables et vues) dont le nom contient ``q`` (EXG-L2-09).
+
+        Avec ``schema`` : seules les colonnes de ce schema sont chargees (P-19).
+        """
+        _check_search(q, limit)
+        if schema is not None:
+            entry = await self._schema_columns_ready(connection, schema)
+        else:
+            entry = await self._all_columns_ready(connection)
+        found = []
+        for (obj_schema, obj_name), cols in entry.columns.items():
+            if schema is not None and obj_schema != schema:
+                continue
+            if not include_system and entry.schemas.get(obj_schema, False):
+                continue
+            genre = entry.kinds.get((obj_schema, obj_name), "table")
+            for col in cols:
+                if _matches(q, col["name"]):
+                    found.append((obj_schema, obj_name, col["position"], genre, col))
+        found.sort(key=lambda t: (t[0], t[1], t[2]))
+        items = [
+            {
+                "schema": s,
+                "object": o,
+                "kind": g,
+                "column": c["name"],
+                "type": c["type"],
+                "position": c["position"],
+            }
+            for s, o, _, g, c in found[:limit]
+        ]
+        return {"items": items}
+
+
+def _check_search(q: str, limit: int) -> None:
+    if len(q) < MIN_SEARCH_LENGTH:
+        raise ExplorerError(
+            "INVALID_REQUEST",
+            f"La recherche demande au moins {MIN_SEARCH_LENGTH} caractères.",
+            "",
+        )
+    if not 1 <= limit <= MAX_PAGE_SIZE:
+        raise ExplorerError("LIMIT_EXCEEDED", f"limit doit être entre 1 et {MAX_PAGE_SIZE}.", "")
+
+
+def validate_page(offset: int, limit: int) -> tuple[int, int]:
+    if offset < 0:
+        raise ExplorerError("INVALID_REQUEST", "offset doit être positif ou nul.", "")
+    if limit < 1:
+        raise ExplorerError("INVALID_REQUEST", "limit doit être au moins 1.", "")
+    if limit > MAX_PAGE_SIZE:
+        raise ExplorerError("LIMIT_EXCEEDED", f"limit ne peut dépasser {MAX_PAGE_SIZE}.", "")
+    return offset, limit
+
+
+def _as_bool(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in ("t", "true", "1", "yes")
+    return bool(value)
