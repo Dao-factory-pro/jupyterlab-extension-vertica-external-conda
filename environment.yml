@@ -10,6 +10,7 @@ dependencies:
   - hatchling                    # socle : build Python
   - hatch-jupyter-builder        # socle : build de l'extension
   - hatch-nodejs-version         # socle
+  - jupyter-builder >=1.2,<2     # socle : build de l'extension (build-system de pyproject.toml, recette conda)
   - vertica-python               # lots 1 à 8 : pilote Vertica (connexions lues dans le fichier au format VerticaPy)
   - pytest                       # tests backend
   - pytest-jupyter               # tests backend : serveur Jupyter de test

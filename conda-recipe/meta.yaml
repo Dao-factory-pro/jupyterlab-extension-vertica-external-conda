@@ -19,20 +19,32 @@ build:
     rm -rf jupyterlab_vertica_explorer/labextension jupyterlab_vertica_explorer/_version.py
     {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
   entry_points: []
+  # Variables lues par jlpm (build du frontend) : registre npm interne, jeton, certificat d'entreprise.
+  # Elles viennent de l'environnement du conteneur (Taskfile) ; aucune valeur n'est écrite dans ce fichier.
+  script_env:
+    - YARN_NPM_REGISTRY_SERVER
+    - YARN_NPM_AUTH_TOKEN
+    - YARN_NPM_AUTH_IDENT
+    - NODE_EXTRA_CA_CERTS
 
+# Plages de version des dépendances (vérifiées sur l'index conda-forge, décembre 2026).
+# Borne de MAJEURE quand le projet suit semver (1.x, 2.x, 4.x) ; pour les 0.x, où une évolution mineure peut casser,
+# la borne porte sur la mineure. Les bornes reprennent celles de pyproject.toml.
+# bokeh n'est pas listé : il n'existe que sur la branche dataviz, qui a sa propre recette (==3.10.2).
 requirements:
   host:
-    - python >=3.12
+    - python >=3.12,<4
     - pip
-    - hatchling
-    - hatch-nodejs-version
-    - hatch-jupyter-builder
-    - nodejs >=22.12
+    - hatchling >=1.5,<2
+    - hatch-nodejs-version >=0.3.2,<0.4        # 0.x : borne mineure
+    - hatch-jupyter-builder >=0.5,<0.11        # 0.x : borne mineure (API npm_builder vérifiée sur 0.5.3 et 0.10.0)
+    - jupyter-builder >=1.2,<2                 # exigé par [build-system] de pyproject.toml ; absent jusqu'ici
+    - nodejs >=22.12,<23                       # jlpm ; la branche 22 est disponible sur conda-forge
     - jupyterlab >=4.2,<5
   run:
-    - python >=3.12
+    - python >=3.12,<4
     - jupyter_server >=2.13,<3
-    - vertica-python >=1.3
+    - vertica-python >=1.3,<2
     - jupyterlab >=4.2,<5
 
 test:
