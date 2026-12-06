@@ -26,7 +26,7 @@ Tout le reste du code serveur n'utilise que la bibliothèque standard (`re`, `da
 |---|---|---|
 | `jupyterlab` (>=4) | Hôte de l'extension ; nécessaire pour construire et lancer. | **non**. |
 | `jupyter-builder` | Construit l'extension frontend (`jupyter-builder build`). | **non** (remplacé par rien de plus simple). |
-| `hatchling`, `hatch-jupyter-builder`, `hatch-nodejs-version` | Construction du paquet (recette conda) ; la version est lue dans `package.json`. | **non** (chaîne de build standard des extensions). `hatch-nodejs-version` est le seul « luxe » : on pourrait écrire la version à la main dans deux fichiers, mais on perdrait la source unique. |
+| `hatchling`, `hatch-jupyter-builder`, `hatch-nodejs-version` | Construction du wheel ; la version est lue dans `package.json`. | **non** (chaîne de build standard des extensions). `hatch-nodejs-version` est le seul « luxe » : on pourrait écrire la version à la main dans deux fichiers, mais on perdrait la source unique. |
 | `pytest` | Lanceur de tests. | **non**. |
 | `pytest-jupyter[server]` | Fournit `jp_fetch`, `jp_web_app` : tests des routes sans lancer de vrai serveur. | **non** (sinon réécrire ce harnais). |
 | `pytest-asyncio` | Tests `async`. | **non** tant que `pytest-jupyter` le demande. |
@@ -103,7 +103,7 @@ Ce qu'il **ne faut pas** chercher à supprimer : `jupyter_server`, `vertica-pyth
 fonction visible, `react`, `typescript`, `jest`, `galata`/`playwright`. Les remplacer coûterait plus que la dépendance.
 
 Estimation : les étapes 1 à 5 retirent une vingtaine de paquets de premier niveau (surtout du lint et du gabarit) sans toucher au
-comportement ni au contenu du paquet livré (les dépendances d'exécution ne changent pas).
+comportement ni au contenu du wheel livré (les dépendances d'exécution ne changent pas).
 
 ## 6. Bilan de l'allègement (0.5.1-beta.1, branche `chore/allegement-dependances`)
 

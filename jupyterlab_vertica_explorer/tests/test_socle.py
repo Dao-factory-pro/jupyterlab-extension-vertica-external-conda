@@ -1,7 +1,6 @@
 """Tests du socle (lot 0) : declaration de l'extension et chaine de controle."""
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,10 +22,9 @@ def test_CA_L0_01_extension_declaree():
 
 
 def _ruff(*args: str) -> subprocess.CompletedProcess[str]:
-    # Conda : ruff est un exécutable, pas un module ; repli sur `python -m ruff`.
-    exe = shutil.which("ruff")
-    commande = [exe] if exe else [sys.executable, "-m", "ruff"]
-    return subprocess.run([*commande, *args], capture_output=True, text=True, cwd=ROOT)
+    return subprocess.run(
+        [sys.executable, "-m", "ruff", *args], capture_output=True, text=True, cwd=ROOT
+    )
 
 
 def test_CA_L0_06_commande_de_controle_documentee():

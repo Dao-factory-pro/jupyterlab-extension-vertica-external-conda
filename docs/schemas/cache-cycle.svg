@@ -17,9 +17,9 @@
 <text x="535" y="148.5" font-size="12" fill="#4b5563" text-anchor="middle">l'arbre et la recherche</text>
 <text x="535" y="165.5" font-size="12" fill="#4b5563" text-anchor="middle">d'objets répondent</text>
 <rect x="660" y="110" width="170" height="70" rx="8" fill="#fef3c7" fill-opacity="1" stroke="#d97706" stroke-width="1.5"/>
-<text x="745" y="131.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Colonnes en cours</text>
-<text x="745" y="148.5" font-size="12" fill="#4b5563" text-anchor="middle">en arrière-plan, et par</text>
-<text x="745" y="165.5" font-size="12" fill="#4b5563" text-anchor="middle">schéma à la demande</text>
+<text x="745" y="131.5" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Colonnes du schéma</text>
+<text x="745" y="148.5" font-size="12" fill="#4b5563" text-anchor="middle">lues à l'ouverture d'un</text>
+<text x="745" y="165.5" font-size="12" fill="#4b5563" text-anchor="middle">schéma, jamais en bloc</text>
 <rect x="870" y="110" width="110" height="70" rx="8" fill="#dcfce7" fill-opacity="1" stroke="#16a34a" stroke-width="1.5"/>
 <text x="925" y="140" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Prêt</text>
 <text x="925" y="157" font-size="12" fill="#4b5563" text-anchor="middle">valable 24 h</text>

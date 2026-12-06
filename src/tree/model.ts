@@ -154,6 +154,13 @@ export class TreeModel {
   /** Etat du cache du catalogue (P-12), affiché sous la connexion. */
   catalogStatus: ICatalogStatus | null = null;
   catalogStatusError: IApiError | null = null;
+  /** Menu « Etat du catalogue » (lot 19) : effectifs et taille, mesures a la demande. */
+  catalogDetails: {
+    open: boolean;
+    loading: boolean;
+    status: ICatalogStatus | null;
+    error: IApiError | null;
+  } = { open: false, loading: false, status: null, error: null };
   private _statusTimer: ReturnType<typeof setTimeout> | null = null;
   scopeKind: ScopeKind = 'all';
   /** Schema auquel le filtre est limite par un double-clic ; null = tous les schemas (EXG-L3-11). */
@@ -279,6 +286,12 @@ export class TreeModel {
     this.rootStatus = 'idle';
     this.selectedId = null;
     this.filterSchema = null;
+    this.catalogDetails = {
+      open: false,
+      loading: false,
+      status: null,
+      error: null
+    };
     this.clearSearch();
     if (!name) {
       this._emit();
@@ -319,6 +332,58 @@ export class TreeModel {
         this.catalogStatusError = toApiError(error);
       }
     }
+    this._emit();
+  }
+
+  /** Vrai si les colonnes du schema sont dans le cache du serveur (voyant, lot 21). */
+  columnsCached(schema: string): boolean {
+    return this.catalogStatus?.columnsSchemas?.includes(schema) ?? false;
+  }
+
+  /** Ouvre le menu d'etat du catalogue et en mesure les effectifs et la taille (lot 19). */
+  async openCatalogDetails(): Promise<void> {
+    const connection = this.connection;
+    if (!connection) {
+      return;
+    }
+    const epoch = this._epoch;
+    this.catalogDetails = {
+      open: true,
+      loading: true,
+      status: this.catalogDetails.status,
+      error: null
+    };
+    this._emit();
+    try {
+      const status = await this._options.api.getCatalogStatus(connection, true);
+      if (this._current(epoch)) {
+        this.catalogDetails = {
+          open: true,
+          loading: false,
+          status,
+          error: null
+        };
+      }
+    } catch (error) {
+      if (this._current(epoch)) {
+        this.catalogDetails = {
+          open: true,
+          loading: false,
+          status: null,
+          error: toApiError(error)
+        };
+      }
+    }
+    this._emit();
+  }
+
+  closeCatalogDetails(): void {
+    this.catalogDetails = {
+      open: false,
+      loading: false,
+      status: null,
+      error: null
+    };
     this._emit();
   }
 
@@ -489,6 +554,8 @@ export class TreeModel {
       node.hasMore = hasMore;
       node.status = 'loaded';
       this._rebuildSchema(node);
+      // Ouvrir un schema fait charger ses colonnes cote serveur : le voyant suit (lot 21).
+      void this.loadCatalogStatus();
     } catch (error) {
       if (!this._current(epoch)) {
         return;

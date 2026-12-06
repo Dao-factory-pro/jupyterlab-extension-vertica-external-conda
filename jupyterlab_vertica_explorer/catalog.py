@@ -6,10 +6,11 @@ Regles :
 - EXG-L2-07 : seules les vues de ``v_catalog`` sont interrogees (aucune table utilisateur) ;
 - EXG-L2-08 : la recherche par sous-chaine est litterale (pas de ``LIKE``).
 
-Cache (P-12, D-69) : par connexion, vide au demarrage du serveur, rempli au premier besoin,
+Cache (P-12, D-69, D-92) : par connexion, vide au demarrage du serveur, rempli au premier besoin,
 valable 24 h, actualisable en entier ou par schema. Les objets (schemas, tables, vues) se
-chargent d'abord ; les colonnes se chargent **par schema a la demande** (un schema n'attend
-pas les colonnes des autres) et, en arriere-plan, pour tout le catalogue.
+chargent d'abord ; les colonnes se chargent **par schema, a l'ouverture du schema** (ou au
+premier besoin), jamais pour tout le catalogue. Une actualisation complete (ou l'expiration)
+relit les objets et ne recharge les colonnes que des schemas qui etaient charges.
 """
 
 from __future__ import annotations
@@ -19,8 +20,10 @@ import time
 from collections.abc import Callable
 from typing import Any, Literal, Protocol
 
+from .colstore import ColumnBuilder, Packed, count, position, unpack
 from .errors import ExplorerError
-from .execution import ExecutionResult
+from .execution import ExecutionResult, RowConsumer
+from .memsize import deep_size
 from .sqlgen import build_select, validate_limit
 
 Kind = Literal["table", "view", "all"]
@@ -93,6 +96,7 @@ class SupportsExecute(Protocol):
         max_rows: int,
         timeout: float,
         channel: str = "user",
+        consumer: RowConsumer | None = None,
     ) -> ExecutionResult: ...
 
 
@@ -117,16 +121,14 @@ class _Entry:
         self.schemas: dict[str, bool] = {}  # nom -> schema systeme ?
         self.objects: dict[str, list[tuple[str, str]]] = {}  # schema -> [(nom, genre)]
         self.kinds: dict[tuple[str, str], str] = {}  # (schema, nom) -> genre
-        self.columns: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        self.columns: dict[tuple[str, str], Packed] = {}  # colonnes rangees en colonnes (lot 20)
         self.columns_ready_schemas: set[str] = set()  # schemas dont les colonnes sont chargees
         self.objects_task: asyncio.Task[None] | None = None
-        self.columns_task: asyncio.Task[None] | None = None
+        self.restore_task: asyncio.Task[None] | None = None  # colonnes des schemas deja charges
         self.schema_tasks: dict[str, asyncio.Task[None]] = {}
-        self.columns_error: BaseException | None = None
-        self.columns_loaded = False
 
     def cancel(self) -> None:
-        tasks = [self.objects_task, self.columns_task, *self.schema_tasks.values()]
+        tasks = [self.objects_task, self.restore_task, *self.schema_tasks.values()]
         for task in tasks:
             if task is not None and not task.done():
                 task.cancel()
@@ -137,7 +139,8 @@ class Catalog:
 
     - ``schemas``, ``objects``, ``search`` attendent schemas, tables et vues ;
     - ``columns`` et ``search_columns(schema=…)`` attendent les colonnes **de ce schema** ;
-      ``search_columns`` sans schema attend toutes les colonnes ;
+      ``search_columns`` sans schema ne cherche que dans les schemas dont les colonnes sont
+      chargees (D-92) ;
     - ``object_info`` (type temporaire, date de creation) reste une requete directe.
     """
 
@@ -173,18 +176,47 @@ class Catalog:
         )
         return result.rows
 
+    async def _stream(
+        self,
+        connection: str,
+        sql: str,
+        params: tuple[Any, ...],
+        consumer: RowConsumer,
+    ) -> None:
+        """Lit une requete par paquets (la memoire ne garde qu'un paquet, lot 20)."""
+        result = await self._executor.execute(
+            connection,
+            sql,
+            params,
+            max_rows=MAX_CATALOG_ROWS,
+            timeout=CATALOG_LOAD_TIMEOUT_SECONDS,
+            channel="catalog",
+            consumer=consumer,
+        )
+        if result.rows:  # executeur sans lecture au fil de l'eau : les lignes arrivent d'un bloc
+            consumer(result.rows)
+
     # -- cache : entree et etat --------------------------------------------------------
-    def _entry(self, connection: str) -> _Entry:
-        """Entree valide ; creee et chargee si absente ou expiree."""
+    def _entry(self, connection: str, scope: set[str] | None = None) -> _Entry:
+        """Entree valide ; creee et chargee si absente ou expiree.
+
+        ``scope`` : schemas dont les colonnes etaient chargees ; elles sont relues (et elles
+        seules) apres les objets. A defaut, ceux de l'entree expiree.
+        """
         entry = self._entries.get(connection)
         if entry is not None and self._clock() - entry.loaded_at < self._ttl:
             return entry
         if entry is not None:
             entry.cancel()
+            if scope is None:
+                scope = set(entry.columns_ready_schemas)
         entry = _Entry(self._clock())
         self._entries[connection] = entry
         entry.objects_task = asyncio.ensure_future(self._load_objects(connection, entry))
-        entry.columns_task = asyncio.ensure_future(self._load_columns(connection, entry))
+        if scope:
+            entry.restore_task = asyncio.ensure_future(
+                self._restore_columns(connection, entry, sorted(scope))
+            )
         return entry
 
     def _drop(self, connection: str, entry: _Entry) -> None:
@@ -203,25 +235,35 @@ class Catalog:
             raise
         return entry
 
-    async def _all_columns_ready(self, connection: str) -> _Entry:
+    async def _loaded_columns_ready(self, connection: str) -> _Entry:
+        """Entree dont les chargements de colonnes en cours sont termines (recherche globale)."""
         entry = await self._objects_ready(connection)
-        assert entry.columns_task is not None
-        try:
-            await asyncio.shield(entry.columns_task)
-        except asyncio.CancelledError:
-            raise
-        if entry.columns_error is not None:
-            error = entry.columns_error
-            self._drop(connection, entry)
-            raise error
+        pending = [t for t in (entry.restore_task, *entry.schema_tasks.values()) if t is not None]
+        for task in pending:
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                continue  # un schema en echec reste simplement non charge
         return entry
+
+    def _prefetch_schema_columns(self, connection: str, entry: _Entry, schema: str) -> None:
+        """Lance, sans attendre, le chargement des colonnes d'un schema qu'on ouvre."""
+        if schema in entry.columns_ready_schemas:
+            return
+        task = entry.schema_tasks.get(schema)
+        if task is None or task.done():
+            task = asyncio.ensure_future(self._load_schema_columns(connection, entry, schema))
+            entry.schema_tasks[schema] = task
+            task.add_done_callback(lambda t: t.cancelled() or t.exception())  # erreur lue
 
     async def _schema_columns_ready(self, connection: str, schema: str) -> _Entry:
         """Colonnes d'un seul schema : chargees a la demande, sans attendre les autres."""
         entry = await self._objects_ready(connection)
         if schema not in entry.schemas:
             raise _not_found("Schéma", schema)
-        if entry.columns_loaded or schema in entry.columns_ready_schemas:
+        if schema in entry.columns_ready_schemas:
             return entry
         task = entry.schema_tasks.get(schema)
         if task is None or task.done():
@@ -254,59 +296,47 @@ class Catalog:
 
     async def _fetch_columns(
         self, connection: str, params: tuple[Any, ...], sql_tables: str, sql_views: str
-    ) -> dict[tuple[str, str], list[dict[str, Any]]]:
-        """Colonnes lues par ``sql_*`` ; une seule forme de dictionnaire pour tous les chemins."""
-        out: dict[tuple[str, str], list[dict[str, Any]]] = {}
-        rows = await self._query(
-            connection, sql_tables, params, MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
-        )
-        for schema, name, column, dtype, nullable, position in rows:
-            out.setdefault((str(schema), str(name)), []).append(
-                {
-                    "name": str(column),
-                    "type": str(dtype),
-                    "nullable": _as_bool(nullable),
-                    "position": int(position),
-                }
-            )
-        rows = await self._query(
-            connection, sql_views, params, MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
-        )
-        for schema, name, column, dtype, position in rows:
-            # v_catalog.view_columns ne donne pas la nullabilite : valeur prudente (Q-12).
-            out.setdefault((str(schema), str(name)), []).append(
-                {
-                    "name": str(column),
-                    "type": str(dtype),
-                    "nullable": True,
-                    "position": int(position),
-                }
-            )
-        for cols in out.values():
-            cols.sort(key=lambda c: c["position"])
-        return out
+    ) -> dict[tuple[str, str], Packed]:
+        """Colonnes lues par ``sql_*`` au fil de l'eau ; une seule forme pour tous les chemins."""
+        builder = ColumnBuilder()
 
-    async def _load_columns(self, connection: str, entry: _Entry) -> None:
-        """Colonnes de tout le catalogue, en arriere-plan. Ne leve jamais : l'erreur est gardee."""
+        def take_tables(rows: list[tuple[Any, ...]]) -> None:
+            for schema, name, column, dtype, nullable, position_ in rows:
+                builder.add(schema, name, column, dtype, _as_bool(nullable), int(position_))
+
+        def take_views(rows: list[tuple[Any, ...]]) -> None:
+            # v_catalog.view_columns ne donne pas la nullabilite : valeur prudente (Q-12).
+            for schema, name, column, dtype, position_ in rows:
+                builder.add(schema, name, column, dtype, True, int(position_))
+
+        await self._stream(connection, sql_tables, params, take_tables)
+        await self._stream(connection, sql_views, params, take_views)
+        return builder.freeze()
+
+    async def _restore_columns(self, connection: str, entry: _Entry, schemas: list[str]) -> None:
+        """Recharge les colonnes des schemas qui l'etaient avant l'actualisation (meme perimetre).
+
+        Ne leve jamais : un schema en echec reste non charge et se rechargera a la demande.
+        """
         try:
             assert entry.objects_task is not None
             await entry.objects_task
-            fresh = await self._fetch_columns(
-                connection, (), SQL_LOAD_TABLE_COLUMNS, SQL_LOAD_VIEW_COLUMNS
-            )
-            # Un schema deja charge (ou actualise) a la demande reste tel quel.
-            for key, cols in fresh.items():
-                if key[0] not in entry.columns_ready_schemas:
-                    entry.columns[key] = cols
-            entry.columns_ready_schemas.update(entry.schemas)
-            entry.columns_loaded = True
         except asyncio.CancelledError:
             raise
-        except Exception as exc:
-            entry.columns_error = exc
+        except Exception:
+            return  # l'echec des objets est signale par le statut
+        for schema in schemas:
+            if schema not in entry.schemas or schema in entry.columns_ready_schemas:
+                continue
+            try:
+                await self._schema_columns_ready(connection, schema)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                continue
 
     async def _replace_schema_columns(
-        self, entry: _Entry, schema: str, fresh: dict[tuple[str, str], list[dict[str, Any]]]
+        self, entry: _Entry, schema: str, fresh: dict[tuple[str, str], Packed]
     ) -> None:
         for key in [k for k in entry.columns if k[0] == schema]:
             del entry.columns[key]
@@ -321,11 +351,13 @@ class Catalog:
 
     # -- actualisation ------------------------------------------------------------------
     async def refresh(self, connection: str) -> dict[str, Any]:
-        """Actualisation complete : le cache est jete et relu."""
+        """Actualisation complete : objets relus, colonnes relues sur le meme perimetre."""
         old = self._entries.pop(connection, None)
+        scope: set[str] = set()
         if old is not None:
             old.cancel()
-        self._entry(connection)
+            scope = set(old.columns_ready_schemas)
+        self._entry(connection, scope)
         return self.status(connection)
 
     async def refresh_schema(self, connection: str, schema: str) -> dict[str, Any]:
@@ -363,32 +395,47 @@ class Catalog:
         await self._replace_schema_columns(entry, schema, fresh)
         return self.status(connection)
 
-    def status(self, connection: str) -> dict[str, Any]:
-        """Etat du cache d'une connexion, sans rien charger."""
+    def status(self, connection: str, *, with_size: bool = False) -> dict[str, Any]:
+        """Etat du cache d'une connexion, sans rien charger.
+
+        ``with_size`` ajoute ``sizeBytes`` : estimation de la memoire du cache, a la demande.
+        """
         entry = self._entries.get(connection)
         if entry is None or self._clock() - entry.loaded_at >= self._ttl:
-            return {"status": "absent", "loadedAt": None, "expiresAt": None, "counts": None}
+            return {
+                "status": "absent",
+                "loadedAt": None,
+                "expiresAt": None,
+                "counts": None,
+                "columnsSchemas": [],
+            }
         objects = entry.objects_task
         objects_done = objects is not None and objects.done()
         objects_failed = objects_done and objects is not None and _failed(objects)
-        if entry.columns_error is not None or objects_failed:
+        pending = (entry.restore_task, *entry.schema_tasks.values())
+        restoring = any(t is not None and not t.done() for t in pending)
+        if objects_failed:
             state = "error"
-        elif entry.columns_loaded:
-            state = "ready"
-        elif objects_done:
+        elif not objects_done:
+            state = "loading"
+        elif restoring:
             state = "objects"
         else:
-            state = "loading"
-        return {
+            state = "ready"
+        body: dict[str, Any] = {
             "status": state,
             "loadedAt": entry.loaded_at,
             "expiresAt": entry.loaded_at + self._ttl,
             "counts": {
                 "schemas": len(entry.schemas),
                 "objects": sum(len(v) for v in entry.objects.values()),
-                "columns": sum(len(v) for v in entry.columns.values()),
+                "columns": sum(count(v) for v in entry.columns.values()),
             },
+            "columnsSchemas": sorted(entry.columns_ready_schemas),
         }
+        if with_size:
+            body["sizeBytes"] = deep_size(entry.schemas, entry.objects, entry.kinds, entry.columns)
+        return body
 
     # -- schemas ------------------------------------------------------------------------
     async def schemas(self, connection: str, include_system: bool = False) -> dict[str, Any]:
@@ -413,6 +460,7 @@ class Catalog:
         entry = await self._objects_ready(connection)
         if schema not in entry.schemas:
             raise _not_found("Schéma", schema)
+        self._prefetch_schema_columns(connection, entry, schema)  # ouverture du schema (D-92)
         selected = [
             (name, genre)
             for name, genre in entry.objects.get(schema, [])
@@ -427,8 +475,7 @@ class Catalog:
         entry = await self._schema_columns_ready(connection, schema)
         if (schema, name) not in entry.kinds:
             raise _not_found("Objet", f"{schema}.{name}")
-        columns = [dict(c) for c in entry.columns.get((schema, name), [])]
-        return {"columns": columns[:MAX_COLUMNS]}
+        return {"columns": unpack(entry.columns.get((schema, name)), MAX_COLUMNS)}
 
     # -- fiche d'un objet (EXG-L2-11) ---------------------------------------------------
     async def object_info(self, connection: str, schema: str, name: str) -> dict[str, Any]:
@@ -510,34 +557,37 @@ class Catalog:
     ) -> dict[str, Any]:
         """Colonnes (tables et vues) dont le nom contient ``q`` (EXG-L2-09).
 
-        Avec ``schema`` : seules les colonnes de ce schema sont chargees (P-19).
+        Avec ``schema`` : seules les colonnes de ce schema sont chargees (P-19). Sans schema : la
+        recherche porte sur les schemas dont les colonnes sont deja chargees (D-92).
         """
         _check_search(q, limit)
         if schema is not None:
             entry = await self._schema_columns_ready(connection, schema)
         else:
-            entry = await self._all_columns_ready(connection)
-        found = []
-        for (obj_schema, obj_name), cols in entry.columns.items():
+            entry = await self._loaded_columns_ready(connection)
+        found: list[tuple[str, str, int, str, str, str]] = []
+        for (obj_schema, obj_name), packed in entry.columns.items():
             if schema is not None and obj_schema != schema:
                 continue
             if not include_system and entry.schemas.get(obj_schema, False):
                 continue
             genre = entry.kinds.get((obj_schema, obj_name), "table")
-            for col in cols:
-                if _matches(q, col["name"]):
-                    found.append((obj_schema, obj_name, col["position"], genre, col))
+            for i, column in enumerate(packed[0]):
+                if _matches(q, column):
+                    found.append(
+                        (obj_schema, obj_name, position(packed, i), genre, column, packed[1][i])
+                    )
         found.sort(key=lambda t: (t[0], t[1], t[2]))
         items = [
             {
                 "schema": s,
                 "object": o,
                 "kind": g,
-                "column": c["name"],
-                "type": c["type"],
-                "position": c["position"],
+                "column": column,
+                "type": dtype,
+                "position": pos,
             }
-            for s, o, _, g, c in found[:limit]
+            for s, o, pos, g, column, dtype in found[:limit]
         ]
         return {"items": items}
 

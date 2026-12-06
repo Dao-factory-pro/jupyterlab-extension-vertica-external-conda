@@ -7,7 +7,7 @@ import { labels } from '../labels';
 import { VirtualGrid } from '../table/Grid';
 import { FilterToggle } from '../table/TableControls';
 import { PreviewController, rowsError } from './controller';
-import { formatCreated, formatEstimatedRows, formatObjectType } from './format';
+import { formatCreated, formatRowCount, formatObjectType } from './format';
 
 /** Fiche de l'objet : type, date de creation, lignes disponibles (EXG-L6-11). */
 function ObjectCard(props: { controller: PreviewController }): JSX.Element {
@@ -47,26 +47,9 @@ function ObjectCard(props: { controller: PreviewController }): JSX.Element {
           {item(labels.infoCreated, formatCreated(info?.createdAt))}
           {item(
             labels.infoRows,
-            formatEstimatedRows(controller.estimatedRows),
-            controller.estimatedRows === null
-              ? undefined
-              : labels.infoRowsEstimated
-          )}
-          {info?.kind !== 'view' && controller.estimateStatus !== 'done' && (
-            <button
-              type="button"
-              className="jp-VerticaExplorer-estimateButton"
-              disabled={controller.estimateStatus === 'loading'}
-              onClick={() => {
-                void controller.estimate();
-              }}
-            >
-              {controller.estimateStatus === 'loading'
-                ? labels.infoEstimating
-                : controller.estimateStatus === 'error'
-                  ? labels.retry
-                  : labels.infoEstimate}
-            </button>
+            controller.estimateStatus === 'loading'
+              ? labels.infoEstimating
+              : formatRowCount(controller.estimatedRows)
           )}
         </>
       )}

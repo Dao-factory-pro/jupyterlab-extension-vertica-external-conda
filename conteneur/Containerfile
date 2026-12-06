@@ -1,0 +1,26 @@
+# Image de build du paquet conda de l'extension (D-C1 ; voir conteneur/README.md).
+# Base Red Hat UBI 9 + Miniforge (dernière version). Ni le dépôt ni la configuration
+# (.condarc, pip.conf) ne sont dans l'image : le Taskfile les monte au lancement.
+ARG UBI_IMAGE=registry.access.redhat.com/ubi9/ubi:latest
+FROM ${UBI_IMAGE}
+
+ARG MINIFORGE_URL=https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+ARG ENV_NAME=jupyterlab-vertica-explorer
+
+RUN dnf install -y --setopt=install_weak_deps=False bzip2 tar which findutils ca-certificates \
+ && dnf clean all
+
+# Miniforge, dernière version, installé dans /opt/conda.
+RUN curl -fsSL -o /tmp/miniforge.sh "${MINIFORGE_URL}" \
+ && bash /tmp/miniforge.sh -b -p /opt/conda \
+ && rm -f /tmp/miniforge.sh \
+ && /opt/conda/bin/conda clean -afy
+
+ENV PATH=/opt/conda/bin:${PATH}
+WORKDIR /work
+
+# Shell interactif : conda disponible, et l'environnement du projet activé s'il existe.
+RUN printf '%s\n' \
+      'source /opt/conda/etc/profile.d/conda.sh' \
+      "[ -d /opt/conda/envs/${ENV_NAME} ] && conda activate ${ENV_NAME}" \
+      >> /root/.bashrc

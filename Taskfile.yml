@@ -1,0 +1,123 @@
+# Build du paquet conda de l'extension dans un conteneur (Podman, ou Docker en remplacement).
+# Les réglages vivent dans .env.build (non versionné, voir .env.build.example) ; aucun secret n'y est écrit :
+# les jetons se transmettent par l'environnement du shell (YARN_NPM_AUTH_TOKEN, etc.).
+# Documentation : conteneur/README.md
+version: '3'
+
+dotenv: ['.env.build']
+
+vars:
+  ENGINE: '{{env "JVX_ENGINE" | default "podman"}}'
+  IMAGE: '{{env "JVX_IMAGE" | default "jvx-build:ubi9"}}'
+  UBI_IMAGE: '{{env "JVX_UBI_IMAGE" | default "registry.access.redhat.com/ubi9/ubi:latest"}}'
+  MINIFORGE_URL: '{{env "JVX_MINIFORGE_URL" | default "https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh"}}'
+  # Dépôt à construire : doit contenir conda-recipe/, environment.yml et les sources (copie externe).
+  REPO_DIR: '{{env "JVX_REPO_DIR"}}'
+  RECIPE: '{{env "JVX_RECIPE" | default "conda-recipe"}}'
+  OUTPUT_SUBDIR: '{{env "JVX_OUTPUT_SUBDIR" | default "dist/conda"}}'
+  # Fichiers de configuration de votre poste, montés dans le conteneur.
+  CONFIG_CONDARC: '{{env "JVX_CONDARC"}}'
+  CONFIG_PIP: '{{env "JVX_PIP_CONF"}}'
+  # Facultatif : certificat de l'entreprise (PEM) pour les connexions HTTPS interceptées.
+  CA_BUNDLE: '{{env "JVX_CA_BUNDLE"}}'
+  ENV_NAME: '{{env "JVX_ENV_NAME" | default "jupyterlab-vertica-explorer"}}'
+  # Canaux, séparés par des espaces (le premier est prioritaire). Ex. : « https://mon-canal/conda conda-forge »
+  CHANNELS: '{{env "JVX_CHANNELS" | default "conda-forge"}}'
+  CONTAINER: '{{env "JVX_CONTAINER" | default "jvx-build"}}'
+  # Volumes nommés : les environnements et le cache de paquets survivent entre deux lancements.
+  VOLUME: '{{env "JVX_VOLUME" | default "jvx"}}'
+  BUILD_DIR: '{{.TASKFILE_DIR}}/conteneur'
+
+tasks:
+  default:
+    cmds:
+      - task --list
+
+  check-engine:
+    internal: true
+    preconditions:
+      - sh: 'command -v {{.ENGINE}}'
+        msg: 'Moteur de conteneurs introuvable : {{.ENGINE}} (réglez JVX_ENGINE, par exemple docker).'
+
+  check-config:
+    internal: true
+    preconditions:
+      - sh: 'test -n "{{.REPO_DIR}}"'
+        msg: 'Renseignez JVX_REPO_DIR dans .env.build (dépôt contenant {{.RECIPE}}/).'
+      - sh: 'test -f "{{.REPO_DIR}}/{{.RECIPE}}/meta.yaml"'
+        msg: 'Recette introuvable : {{.REPO_DIR}}/{{.RECIPE}}/meta.yaml'
+      - sh: 'test -f "{{.REPO_DIR}}/environment.yml"'
+        msg: 'environment.yml introuvable dans {{.REPO_DIR}}.'
+      - sh: 'test -n "{{.CONFIG_CONDARC}}" && test -f "{{.CONFIG_CONDARC}}"'
+        msg: 'Fichier conda introuvable : renseignez JVX_CONDARC (ex. /etc/conda/.condarc).'
+      - sh: 'test -n "{{.CONFIG_PIP}}" && test -f "{{.CONFIG_PIP}}"'
+        msg: 'Fichier pip introuvable : renseignez JVX_PIP_CONF (ex. /etc/pip.conf).'
+      - sh: 'test -z "{{.CA_BUNDLE}}" || test -f "{{.CA_BUNDLE}}"'
+        msg: 'Certificat introuvable : {{.CA_BUNDLE}}'
+
+  image:
+    desc: 'Construit l image de build (UBI 9 + Miniforge)'
+    deps: [check-engine]
+    cmds:
+      - >-
+        {{.ENGINE}} build
+        -f {{.BUILD_DIR}}/Containerfile
+        --build-arg UBI_IMAGE={{.UBI_IMAGE}}
+        --build-arg MINIFORGE_URL={{.MINIFORGE_URL}}
+        --build-arg ENV_NAME={{.ENV_NAME}}
+        -t {{.IMAGE}} {{.BUILD_DIR}}
+
+  build:
+    desc: 'Construit le paquet conda dans le conteneur (sortie : REPO_DIR/OUTPUT_SUBDIR)'
+    deps: [image, check-config]
+    cmds:
+      - task: _run
+        vars:
+          CMD: 'bash /opt/build/build-in-container.sh'
+          TTY: ''
+
+  shell:
+    desc: 'Ouvre un shell interactif dans le conteneur (environnement conda activé)'
+    deps: [image, check-config]
+    cmds:
+      - task: _run
+        vars:
+          CMD: 'bash -l'
+          TTY: '-it'
+
+  lock:
+    desc: 'Régénère yarn.lock du dépôt (REPO_DIR) dans le conteneur, à committer ensuite'
+    deps: [image, check-config]
+    cmds:
+      - task: _run
+        vars:
+          CMD: 'bash /opt/build/lock-in-container.sh'
+          TTY: ''
+
+  reset-env:
+    desc: 'Supprime les environnements conda gardés dans le conteneur (repart de zéro)'
+    deps: [check-engine]
+    cmds:
+      - '{{.ENGINE}} volume rm -f {{.VOLUME}}-envs'
+
+  _run:
+    internal: true
+    cmds:
+      - >-
+        {{.ENGINE}} run --rm {{.TTY}} --hostname {{.CONTAINER}}
+        -e JVX_ENV={{.ENV_NAME}}
+        -e JVX_RECIPE={{.RECIPE}}
+        -e JVX_OUTPUT=/work/{{.OUTPUT_SUBDIR}}
+        -e 'JVX_CHANNELS={{.CHANNELS}}'
+        -e YARN_NPM_REGISTRY_SERVER
+        -e YARN_NPM_AUTH_TOKEN
+        -e YARN_NPM_AUTH_IDENT
+        {{if .CA_BUNDLE}}-e NODE_EXTRA_CA_CERTS=/etc/pki/ca-trust/source/anchors/entreprise.pem{{end}}
+        -v '{{.REPO_DIR}}:/work:Z'
+        -v '{{.BUILD_DIR}}:/opt/build:ro,Z'
+        -v '{{.CONFIG_CONDARC}}:/root/.condarc:ro'
+        -v '{{.CONFIG_PIP}}:/etc/pip.conf:ro'
+        {{if .CA_BUNDLE}}-v '{{.CA_BUNDLE}}:/etc/pki/ca-trust/source/anchors/entreprise.pem:ro'{{end}}
+        -v '{{.VOLUME}}-envs:/opt/conda/envs'
+        -v '{{.VOLUME}}-pkgs:/opt/conda/pkgs'
+        {{.IMAGE}} {{.CMD}}

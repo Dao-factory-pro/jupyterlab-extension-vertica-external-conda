@@ -376,39 +376,41 @@ export function StatsView(props: {
 }
 
 /**
- * Corps de la confirmation : la taille n'est estimee qu'a la demande (P-15), jamais
- * automatiquement : la requete sur les projections peut etre longue.
+ * Corps de la confirmation : le nombre de lignes de la table est lu automatiquement
+ * (SELECT COUNT(*), D-93) des l'ouverture de la boite.
  */
 function ConfirmBody(props: {
   estimate: () => Promise<number | null>;
 }): JSX.Element {
   const [state, setState] = React.useState<{
-    status: 'idle' | 'busy' | 'done' | 'failed';
+    status: 'busy' | 'done' | 'failed';
     value: number | null;
-  }>({ status: 'idle', value: null });
-  const run = async (): Promise<void> => {
-    setState({ status: 'busy', value: null });
-    try {
-      const value = await props.estimate();
-      setState(
-        value === null ? { status: 'failed', value } : { status: 'done', value }
-      );
-    } catch {
-      setState({ status: 'failed', value: null });
-    }
-  };
+  }>({ status: 'busy', value: null });
+  React.useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const value = await props.estimate();
+        if (active) {
+          setState(
+            value === null
+              ? { status: 'failed', value }
+              : { status: 'done', value }
+          );
+        }
+      } catch {
+        if (active) {
+          setState({ status: 'failed', value: null });
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
   return (
     <div className="jp-VerticaExplorer-confirm">
       <p>{labels.statsConfirmBody}</p>
-      {state.status === 'idle' && (
-        <button
-          type="button"
-          className="jp-mod-styled jp-VerticaExplorer-btn"
-          onClick={() => void run()}
-        >
-          {labels.statsEstimateButton}
-        </button>
-      )}
       {state.status === 'busy' && (
         <p role="status" aria-live="polite">
           {labels.statsEstimating}

@@ -218,6 +218,15 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
                   ? labels.loading
                   : node.label}
               </span>
+              {node.type === 'schema' &&
+                model.columnsCached(node.path.schema as string) && (
+                  <span
+                    className="jp-VerticaExplorer-cachedDot"
+                    role="img"
+                    title={labels.schemaColumnsCached}
+                    aria-label={labels.schemaColumnsCached}
+                  />
+                )}
               {node.secondary && (
                 <span className="jp-VerticaExplorer-secondary">
                   {node.secondary}

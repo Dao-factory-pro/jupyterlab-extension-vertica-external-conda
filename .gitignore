@@ -135,6 +135,7 @@ junit.xml
 # Secrets et donnees locales : ne jamais les suivre (defense en profondeur)
 .env
 .env.*
+!.env.build.example
 *.pem
 *.key
 *.p12

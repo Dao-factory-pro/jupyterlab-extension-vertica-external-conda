@@ -18,8 +18,9 @@ from .connections import ConnectionManager
 from .errors import ExplorerError
 from .execution import Executor
 from .i18n import LANGUAGE_HEADER, translate
+from .jobs import JobRegistry
 from .limits import Limits
-from .preview import PreviewService
+from .preview import PreviewService, validate_execution_id
 from .sqlrun import SqlService
 from .stats import StatsService
 
@@ -49,6 +50,7 @@ class ExplorerState:
         self.preview = PreviewService(self.catalog, self.executor, self.limits)
         self.stats = StatsService(self.catalog, self.executor, self.limits)
         self.sql = SqlService(self.executor, self.stats, self.limits)
+        self.jobs = JobRegistry()
 
 
 class ExplorerHandler(APIHandler):
@@ -73,6 +75,35 @@ class ExplorerHandler(APIHandler):
             self.finish(json.dumps(body))
             return
         super().write_error(status_code, **kwargs)
+
+
+class LongRunHandler(ExplorerHandler):
+    """POST d'une execution longue (apercu, statistiques, SQL), synchrone ou en arriere-plan.
+
+    Avec ``"async": true`` dans le corps, la reponse est immediate (202, ``executionId``) et le
+    resultat se lit par ``GET /executions/<id>`` (lot 18, D-87) : aucune connexion HTTP ne reste
+    ouverte pendant l'execution, ce qui evite la coupure par les proxys.
+    """
+
+    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
+        raise NotImplementedError
+
+    @staticmethod
+    def render_result(result: dict[str, Any], language: str | None = None) -> dict[str, Any]:
+        return result
+
+    async def run(self, body: dict[str, Any]) -> None:
+        if body.get("async") is True:
+            job_id = body.get("executionId")
+            if not isinstance(job_id, str):
+                raise ExplorerError("INVALID_REQUEST", "executionId requis en mode asynchrone.", "")
+            validate_execution_id(job_id)
+            self.state.jobs.start(job_id, lambda: self.compute(body), self.render_result)
+            self.set_status(202)
+            self.finish(json.dumps({"executionId": job_id, "status": "running"}))
+            return
+        result = await self.compute(body)
+        self.finish(json.dumps(self.render_result(result, self.language)))
 
 
 class HealthHandler(ExplorerHandler):
@@ -193,19 +224,15 @@ class SelectSqlHandler(ExplorerHandler):
         self.finish(json.dumps(result))
 
 
-class PreviewHandler(ExplorerHandler):
+class PreviewHandler(LongRunHandler):
     """POST /preview : apercu borne et annulable (aucun SQL du navigateur, RT-02)."""
 
     @tornado.web.authenticated
     async def post(self) -> None:
-        try:
-            body = json.loads(self.request.body or b"{}")
-        except ValueError:
-            raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
-        if not isinstance(body, dict):
-            raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
-        service = self.state.preview
-        result = await service.preview(
+        await self.run(_json_body(self))
+
+    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self.state.preview.preview(
             _string_field(body, "connection"),
             _string_field(body, "schema"),
             _string_field(body, "object"),
@@ -214,24 +241,20 @@ class PreviewHandler(ExplorerHandler):
             timeout_seconds=body.get("timeoutSeconds"),
             execution_id=body.get("executionId"),
         )
-        self.finish(json.dumps(result))
 
 
-class StatsHandler(ExplorerHandler):
+class StatsHandler(LongRunHandler):
     """POST /stats : statistiques par colonne, echantillon ou table complete (confirmee)."""
 
     @tornado.web.authenticated
     async def post(self) -> None:
-        try:
-            body = json.loads(self.request.body or b"{}")
-        except ValueError:
-            raise ExplorerError("INVALID_REQUEST", "Corps JSON invalide.", "") from None
-        if not isinstance(body, dict):
-            raise ExplorerError("INVALID_REQUEST", "Le corps doit être un objet JSON.", "")
+        await self.run(_json_body(self))
+
+    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         columns = body.get("columns", [])
         if not isinstance(columns, list) or not all(isinstance(c, str) for c in columns):
             raise ExplorerError("INVALID_REQUEST", "columns doit être une liste de chaînes.", "")
-        result = await self.state.stats.compute(
+        return await self.state.stats.compute(
             _string_field(body, "connection"),
             _string_field(body, "schema"),
             _string_field(body, "object"),
@@ -242,7 +265,6 @@ class StatsHandler(ExplorerHandler):
             timeout_seconds=body.get("timeoutSeconds"),
             execution_id=body.get("executionId"),
         )
-        self.finish(json.dumps(result))
 
 
 def _json_body(handler: ExplorerHandler) -> dict[str, Any]:
@@ -255,13 +277,15 @@ def _json_body(handler: ExplorerHandler) -> dict[str, Any]:
     return body
 
 
-class SqlRunHandler(ExplorerHandler):
+class SqlRunHandler(LongRunHandler):
     """POST /sql/run : requete saisie par l'utilisateur (lot 8, exception RT-02)."""
 
     @tornado.web.authenticated
     async def post(self) -> None:
-        body = _json_body(self)
-        result = await self.state.sql.run(
+        await self.run(_json_body(self))
+
+    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self.state.sql.run(
             _string_field(body, "connection"),
             body.get("sql"),
             rows=body.get("rows"),
@@ -269,18 +293,23 @@ class SqlRunHandler(ExplorerHandler):
             execution_id=body.get("executionId"),
             confirm_write=body.get("confirmWrite", False),
         )
+
+    @staticmethod
+    def render_result(result: dict[str, Any], language: str | None = None) -> dict[str, Any]:
         if result.get("message"):
-            result["message"] = translate(result["message"], self.language)
-        self.finish(json.dumps(result))
+            result = {**result, "message": translate(result["message"], language)}
+        return result
 
 
-class SqlStatsHandler(ExplorerHandler):
+class SqlStatsHandler(LongRunHandler):
     """POST /sql/stats : statistiques du resultat d'une lecture (table derivee)."""
 
     @tornado.web.authenticated
     async def post(self) -> None:
-        body = _json_body(self)
-        result = await self.state.sql.stats(
+        await self.run(_json_body(self))
+
+    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
+        return await self.state.sql.stats(
             _string_field(body, "connection"),
             body.get("sql"),
             mode=body.get("mode", "sample"),
@@ -289,7 +318,6 @@ class SqlStatsHandler(ExplorerHandler):
             timeout_seconds=body.get("timeoutSeconds"),
             execution_id=body.get("executionId"),
         )
-        self.finish(json.dumps(result))
 
 
 class StatsEstimateHandler(ExplorerHandler):
@@ -412,11 +440,12 @@ class ConnectionTestHandler(ExplorerHandler):
 
 
 class CatalogStatusHandler(ExplorerHandler):
-    """GET /connections/<nom>/catalog : etat du cache du catalogue (P-12), sans rien charger."""
+    """GET /connections/<nom>/catalog[?size=true] : etat du cache (P-12), sans rien charger."""
 
     @tornado.web.authenticated
     async def get(self, name: str) -> None:
-        self.finish(json.dumps(self.state.catalog.status(name)))
+        with_size = _bool_arg(self, "size")  # estimation de la memoire, a la demande (lot 19)
+        self.finish(json.dumps(self.state.catalog.status(name, with_size=with_size)))
 
 
 class CatalogRefreshHandler(ExplorerHandler):
@@ -441,6 +470,17 @@ class ConnectionCloseHandler(ExplorerHandler):
         loop = asyncio.get_running_loop()
         await loop.run_in_executor(self.state.manager.pool, self.state.manager.close, name)
         self.finish(json.dumps({"closed": True}))
+
+
+class ExecutionStatusHandler(ExplorerHandler):
+    """GET /executions/<id> : etat d'une execution lancee avec ``async`` (lot 18, D-87)."""
+
+    @tornado.web.authenticated
+    def get(self, execution_id: str) -> None:
+        state = self.state.jobs.get(execution_id, self.language)
+        if state is None:
+            raise ExplorerError("OBJECT_NOT_FOUND", "Exécution inconnue ou déjà terminée.", "")
+        self.finish(json.dumps(state))
 
 
 class ExecutionCancelHandler(ExplorerHandler):
@@ -473,6 +513,7 @@ def setup_route_handlers(web_app: Any, state: ExplorerState | None = None) -> Ex
             CatalogSchemaRefreshHandler,
         ),
         (route("executions", "([^/]+)", "cancel"), ExecutionCancelHandler),
+        (route("executions", "([^/]+)"), ExecutionStatusHandler),
         (route("schemas"), SchemasHandler),
         (route("schemas", "([^/]+)", "objects"), ObjectsHandler),
         (route("schemas", "([^/]+)", "objects", "([^/]+)", "columns"), ColumnsHandler),

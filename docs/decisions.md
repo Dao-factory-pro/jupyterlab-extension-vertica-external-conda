@@ -220,7 +220,7 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   (jetons, clés privées, URL à identifiants, mots de passe littéraux, e-mails, adresses IP, chemins locaux) et par
   `detect-secrets`. Résultat : **aucun secret ni donnée personnelle**. Constats mineurs : (1) le paquet contenait
   `build_log.json` (chemins absolus de la machine de build) → exclu du wheel et du sdist ; (2) les messages de
-  commit portent un lien vers la session de travail (non modifiable sans réécrire l'historique) ; (3) les commits de l'utilisateur dans le dépôt d'intégration portent son prénom et
+  commit portaient une référence de session, retirée de cette copie ; (3) les commits de l'utilisateur dans le dépôt d'intégration portent son prénom et
   son adresse GitHub « noreply ». Garde-fous ajoutés : motifs dans `.gitignore` et `test_aucun_secret.py`.
 
 - **D-40** — 2026-11-26 — **Portée et contexte du filtre** (lot 3) et correction de la recherche globale.
@@ -523,12 +523,64 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   et la croix ferme ; (2) sans ticket Kerberos, « Se connecter » est mis en avant et « Annuler » devient discret
   (`src/auth/ticket.ts`) ; (3) le bouton « Copier l'erreur » est retiré du bloc d'erreur, avec ses libellés (EXG-L12-15 mise à jour).
   Le détail technique reste repliable.
-- **D-C1** — 2026-12-03 — **Build et installation par conda uniquement** (demande de l'utilisateur ; remplace D-07 pour la
-  distribution) : (1) le paquet est une recette conda (`conda-recipe/meta.yaml`, `noarch: python`) construite par `conda-build` via
-  `make package` ; (2) `make install` installe ce paquet dans l'environnement actif (`conda install --offline` depuis `dist/conda`) à la
-  place de `pip install -e` ; (3) la release publie **un** fichier `.conda` et `SHA256SUMS.txt` : plus de wheel pip ni de wheel
-  « tout compris » (`tools/build_fat_wheel.py` supprimé ; CA-L10-06 retiré, son test vérifie l'absence de l'outil) ; (4) `environment.yml`
-  corrigé (`jupyter_server` : le nom conda est avec underscore, l'ancien nom ne se résolvait pas) et complété par `conda-build` et `conda`.
-  Vérifié ici avec micromamba 2.3.2 : construction, installation et chargement des deux extensions (0.6.1, « OK »). Limites : la recette
-  appelle `pip` *dans* conda-build pour installer le paquet (aucun pip hors de la recette) ; la procédure hors ligne n'est pas validée
-  (B19) ; le module `kerberos` n'est pas une dépendance déclarée du paquet ; les workflows CI n'ont pas encore tourné sur cette version.
+- **D-86** — 2026-12-03 — **Publication vers l'extérieur par un dépôt dédié** (demande de l'utilisateur) : la copie externe vit dans
+  `blabalme/jupyterlab-extension-vertica-external-conda` et remplace la branche `external-integration`. Ce dépôt reprend les règles propres
+  à la copie (épurée : pas de CI GitHub, pas de licence, aucune référence au dépôt d'origine ni trace d'agent ; un commit par mise à
+  jour, au-dessus de l'existant) et **remplace le build Python (pip, wheel) par un build conda**. Une règle d'agent (`AGENTS.md`,
+  « Publication vers l'extérieur ») dirige toute demande de publication externe vers ce dépôt. Le build de ce dépôt-ci reste Python.
+- **D-87** — 2026-12-03 — **Exécutions longues en arrière-plan** (demande de l'utilisateur) : une requête SQL de 90 s échouait vers 30 s
+  dans l'éditeur alors qu'elle passait dans un notebook et que le délai demandé était de 30 min. Cause retenue (non reproduite ici) : les
+  POST d'exécution restaient ouverts sans échanger un octet ; un proxy qui coupe les connexions HTTP inactives les tue, un notebook
+  passant par un WebSocket. L'extension ne produit pas le message vu (« server didn't respond in time »). Choix : les quatre POST longs
+  acceptent `"async": true` et rendent `202` aussitôt ; le résultat se lit par `GET /executions/{id}` (interrogation à intervalles
+  croissants, 150 ms à 1,5 s) ; registre en mémoire, 10 minutes et 200 exécutions au plus. Le mode synchrone reste disponible. Écartée :
+  l'envoi d'octets de maintien dans la réponse (erreurs rendues avec un code 200, inefficace derrière un proxy qui met en tampon).
+- **D-88** — 2026-12-03 — **Menu « État du catalogue » et taille du cache** (demande de l'utilisateur) : la ligne d'état du panneau ne
+  montre plus le nombre d'objets et de colonnes ; ces effectifs et la **taille estimée du cache en ko** sont dans un menu dédié, ouvert
+  par « État du catalogue… » du menu ⋯. La taille est une estimation (`sys.getsizeof` sur les conteneurs du cache, chaque objet compté
+  une fois ; `memsize.py`), calculée **à la demande** par `GET …/catalog?size=true` pour ne pas alourdir le suivi du chargement. Elle
+  ne remplace pas la mesure de la mémoire du processus (B25, B26, B40).
+- **D-89** — 2026-12-03 — **Auto-complétion : identifiants entre guillemets et tables sans schéma** (signalement de l'utilisateur) : après
+  `JOIN "Schéma"."Table" ` l'éditeur répondait « Suggestions indisponibles : Objet introuvable » en cherchant `schéma.schéma` sans guillemets.
+  Cause : la fin de saisie était lue par une expression régulière « depuis la fin » qui prenait le guillemet **fermant** pour un guillemet
+  ouvrant (`" ` jusqu'au curseur) ; la table devenait `Schéma` sans schéma, cherchée dans le schéma par défaut. Les guillemets eux-mêmes
+  n'étaient pas en cause : ils sont posés par la règle d'affichage (majuscule, accent, espace, mot réservé → guillemets, RT-10). Correctifs :
+  (1) `chainBefore` lit la chaîne d'identifiants en appariant les guillemets de gauche à droite ; (2) une table sans schéma est cherchée dans
+  le schéma par défaut puis dans les autres schémas, ses colonnes venant du schéma trouvé (le schéma par défaut était supposé à tort) ;
+  (3) la casse n'est plus significative (Vertica ne la distingue pas). Reste ouvert : Q-52 (guillemets inutiles autour des noms qui ne
+  diffèrent que par la casse).
+- **D-90** — 2026-12-03 — **Cache du catalogue compact, lu au fil de l'eau** (demande de l'utilisateur : catalogue de 300 Mo pour ≈ 1 million de
+  colonnes) : les colonnes sont stockées **par table en colonnes** (noms, types, nullabilités en octets, positions) avec un réservoir de
+  chaînes partagées (`colstore.py`) ; la requête SQL reste **unique** mais ses lignes sont lues par paquets de 20 000 (`consumer` de
+  l'exécuteur) au lieu d'être gardées en liste puis recopiées. Mesure sur 1 million de colonnes : 301 Mo → 86 Mo (tuples et chaînes
+  partagées) → ≈ 24 Mo (colonnaire). Écartées : une requête par schéma (trop longue pour l'utilisateur) ; charger moins de schémas (mise
+  de côté, option 3). Le gain réel est à lire dans « État du catalogue… » (B42).
+- **D-91** — 2026-12-03 — **Statistiques d'une jointure aux colonnes homonymes** (signalement de l'utilisateur) : les statistiques d'un
+  résultat étaient refusées (« noms de colonnes en double ») car les colonnes se désignent par leur nom. Désormais les homonymes sont
+  renommés `nom`, `nom_2`… et la table dérivée reçoit la liste de ces noms (`AS q ("a", "a_2")`, syntaxe Vertica d'alias de colonnes) ;
+  le SQL de l'utilisateur n'est pas modifié. À confirmer sur un Vertica réel (B43).
+- **D-92** — 2026-12-03 — **Colonnes chargées par schéma ouvert** (demande de l'utilisateur : catalogue trop gros pour charger toutes les
+  colonnes de tous les schémas) : le chargement des colonnes de tout le catalogue (arrière-plan) est supprimé. Ouvrir un schéma lance la
+  lecture de ses colonnes côté serveur ; une actualisation complète ou l'expiration relit les objets et les colonnes **des seuls schémas
+  déjà chargés**. Le statut donne `columnsSchemas` (menu « État du catalogue ») et l'arbre affiche un voyant à côté de ces schémas. Effet
+  assumé : la recherche de colonnes « dans tous les schémas » ne porte que sur les schémas chargés. Remplace le chargement global de D-69/D-70.
+- **D-93** — 2026-12-03 — **Taille d'une table par `SELECT COUNT(*)`, automatique** (demande de l'utilisateur : bien plus rapide que les projections) :
+  le nombre de lignes se lit par `SELECT COUNT(*) FROM "schéma"."table"` (identifiants quotés, délai 120 s) et non plus par
+  `v_monitor.projection_storage`. Il part **automatiquement** à l'ouverture de la fiche de l'aperçu (tables seulement) et de la boîte de
+  confirmation du mode complet ; les boutons « Estimer le nombre de lignes » et « Estimer la taille » sont retirés, ainsi que le « ≈ ».
+  Remplace D-70 (3) et D-71. La route `/stats/estimate` et le champ `estimatedRows` gardent leur nom (valeur désormais exacte).
+- **D-94** — 2026-12-04 — **Aligner package.json sur le registre npm interne** (demande de l'utilisateur : « no candidates found » avec son
+  registre, qui n'a pas toutes les versions demandées) : `tools/aligner_package_json.py` interroge le registre **par Yarn**
+  (`jlpm npm info`, avec la configuration et les certificats du poste), signale les plages sans version disponible et propose la plus proche,
+  puis écrit au besoin une **copie** (`--ecrire`), jamais le `package.json` du dépôt. Le script n'a aucun accès réseau propre : le garde-fou
+  `test_aucun_reseau.py` reste inchangé (aucune exception ajoutée). Les copies alignées restent **locales** : la CI et les autres postes
+  gardent `package.json` et `yarn.lock` tels que publiés.
+- **D-95** — 2026-12-06 — **Double build : wheel et conda dans le même dépôt** (demande de l'utilisateur) : une seule source de métadonnées,
+  `pyproject.toml` (dépendances, `[build-system]`, hook) et `package.json` (version). Le wheel se construit par `make wheel`
+  (`python -m build --wheel --no-isolation`) ; le paquet conda par `make package` (`conda-recipe/meta.yaml`, `conda build`, `conda index`).
+  Les deux chemins partagent la purge du frontend local (`labextension/`, `_version.py`), qui évite un frontend périmé. Les bornes de
+  version sont **identiques** dans `pyproject.toml` et dans `requirements` de la recette (majeure quand le projet suit semver, mineure pour
+  les 0.x) : `tests/test_double_build.py` vérifie l'égalité des dépendances, de la version et des outils de build. Une seule commande pip
+  reste dans la recette (`--no-deps --no-build-isolation`). Ajouts : `jupyter-builder` (exigé par le `[build-system]`, absent de la recette
+  jusqu'ici) et `python-build` (wheel). `vertica-python` passe à `<2` et `hatch-jupyter-builder` à `<0.11` dans `pyproject.toml`. La
+  recette du dépôt de développement est la source ; la copie externe (0.6.1) se synchronise par la procédure de son `AGENTS.md`.

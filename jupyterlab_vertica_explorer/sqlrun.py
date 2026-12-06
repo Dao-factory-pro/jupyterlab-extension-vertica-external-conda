@@ -17,6 +17,7 @@ from .execution import Executor
 from .limits import Limits
 from .preview import validate_execution_id, validate_timeout
 from .serialize import serialize_rows
+from .sqlgen import quote_ident
 from .sqlscan import Prepared, prepare
 from .stats import StatsService
 
@@ -150,12 +151,13 @@ class SqlService:
             except ExplorerError as exc:
                 raise _query_failed(exc) from exc
             names = described.columns
-            if len(set(names)) != len(names):
-                raise ExplorerError(
-                    "INVALID_REQUEST",
-                    "Le résultat contient des noms de colonnes en double : renommez-les avec AS.",
-                    "",
-                )
+            unique = _unique_names(names)
+            if unique != names:
+                # Colonnes homonymes (jointure) : la table derivee recoit une liste de noms
+                # de colonnes distincts (EXG-L8-18), les statistiques les designent ainsi.
+                aliases = ", ".join(quote_ident(n) for n in unique)
+                source = f"{source} ({aliases})"
+                names = unique
             types = list(described.types) + [""] * (len(names) - len(described.types))
             selected = [{"name": name, "type": types[i]} for i, name in enumerate(names)]
             try:
@@ -171,6 +173,24 @@ class SqlService:
                 )
             except ExplorerError as exc:
                 raise _query_failed(exc) from exc
+
+
+def _unique_names(names: list[str]) -> list[str]:
+    """Rend les noms distincts (casse ignoree, comme Vertica) : ``id``, ``id_2``, ``id_3``..."""
+    taken = {n.lower() for n in names}
+    seen: set[str] = set()
+    result: list[str] = []
+    for name in names:
+        candidate, k = name, 1
+        while candidate.lower() in seen:
+            k += 1
+            candidate = f"{name}_{k}"
+            while candidate.lower() in taken and candidate.lower() not in seen:
+                k += 1
+                candidate = f"{name}_{k}"
+        seen.add(candidate.lower())
+        result.append(candidate)
+    return result
 
 
 def _message(prepared: Prepared, columns: list[str], rows: list[list[Any]]) -> str:

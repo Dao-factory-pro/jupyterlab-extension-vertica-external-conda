@@ -86,7 +86,7 @@ class FakeExecutor:
         self.params: list[tuple] = []
         self.counts: Counter[str] = Counter()
 
-    async def execute(self, connection, sql, params=None, *, max_rows, timeout, **_):
+    async def execute(self, connection, sql, params=None, *, max_rows, timeout, consumer=None, **_):
         self.calls.append((sql, params, max_rows))
         self.sql.append(sql)
         self.params.append(params or ())
@@ -107,6 +107,9 @@ class FakeExecutor:
                 rows = list(self.catalogue.rows(nom))
         else:
             rows = self.responder(sql, params)
+        if consumer is not None:  # comme l'executeur reel : lignes remises par paquets, rien rendu
+            consumer(rows[:max_rows])
+            return ExecutionResult("x", [], [], truncated=len(rows) > max_rows)
         return ExecutionResult("x", [], rows[:max_rows], truncated=len(rows) > max_rows)
 
 
@@ -303,6 +306,8 @@ async def test_recherche_exclut_les_schemas_systeme_sauf_demande():
 
 async def test_recherche_de_colonnes_filtre_schema_et_systeme():
     cat, _ = make_catalog()
+    for schema in ("public", "ventes", "v_catalog"):
+        await cat.objects("c", schema)  # l'ouverture charge les colonnes du schema (D-92)
     tout = await cat.search_columns("c", "id")
     assert {i["object"] for i in tout["items"]} == {"clients", "vclients", "commandes"}
     dans_ventes = await cat.search_columns("c", "client", schema="ventes")
@@ -323,7 +328,8 @@ async def test_cache_charge_une_fois_puis_sert_toutes_les_requetes():
     await cat.search_columns("c", "id")
     assert fake.counts["SQL_LOAD_SCHEMAS"] == 1
     assert fake.counts["SQL_LOAD_TABLES"] == 1
-    assert fake.counts["SQL_LOAD_TABLE_COLUMNS"] == 1
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS"] == 0  # jamais pour tout le catalogue (D-92)
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == 1  # le schema public, une seule fois
 
 
 async def test_cache_concurrent_une_seule_lecture():
@@ -361,31 +367,82 @@ async def test_status_absent_puis_pret():
     await cat.columns("c", "public", "clients")
     statut = cat.status("c")
     assert statut["status"] == "ready"
-    assert statut["counts"] == {"schemas": 3, "objects": 4, "columns": 6}
+    assert statut["counts"] == {"schemas": 3, "objects": 4, "columns": 4}
+    assert statut["columnsSchemas"] == ["public"]
 
 
-async def test_colonnes_chargees_apres_les_objets():
-    """Objets dispo pendant que le chargement global des colonnes est encore bloque."""
-    gate = asyncio.Event()
-    cat, _ = make_catalog(catalogue=CatalogueData(gate=gate))
-    objets = await cat.objects("c", "public")
-    assert objets["items"]
-    assert cat.status("c")["status"] == "objects"
-    gate.set()
+async def test_CA_L21_01_aucune_colonne_chargee_sans_ouvrir_de_schema():
+    """CA-L21-01 : sans ouvrir de schema, aucune colonne n'est chargee et le statut est pret."""
+    cat, fake = make_catalog()
+    await cat.schemas("c")
+    await cat.search("c", "cli")
+    statut = cat.status("c")
+    assert statut["status"] == "ready"
+    assert statut["counts"]["columns"] == 0 and statut["columnsSchemas"] == []
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS"] == 0
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == 0
+
+
+async def test_CA_L21_02_ouvrir_un_schema_charge_ses_colonnes_en_arriere_plan():
+    """CA-L21-02 : lister les objets d'un schema lance le chargement de ses colonnes."""
+    cat, fake = make_catalog()
+    await cat.objects("c", "public")
+    await cat.objects("c", "public")  # une seconde ouverture ne relit rien
+    assert cat.status("c")["status"] == "objects"  # chargement des colonnes en cours
+    await cat.search_columns("c", "id")  # attend la fin du chargement en cours
+    assert cat.status("c")["status"] == "ready"
+    assert cat.status("c")["columnsSchemas"] == ["public"]
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == 1
+    assert fake.params[-1] == ("public",) or ("public",) in fake.params
+
+
+async def test_CA_L21_03_la_recherche_globale_ne_porte_que_sur_les_schemas_charges():
+    """CA-L21-03 : sans schema charge, rien n'est trouve ; avec, seulement ce schema."""
+    cat, _ = make_catalog()
+    await cat.schemas("c")
+    assert (await cat.search_columns("c", "id"))["items"] == []
+    await cat.objects("c", "ventes")
+    schemas = {i["schema"] for i in (await cat.search_columns("c", "id"))["items"]}
+    assert schemas == {"ventes"}
+
+
+async def test_CA_L21_04_l_actualisation_complete_garde_le_meme_perimetre():
+    """CA-L21-04 : refresh relit les objets et les colonnes des seuls schemas charges."""
+    cat, fake = make_catalog()
     await cat.columns("c", "public", "clients")
+    assert cat.status("c")["columnsSchemas"] == ["public"]
+    await cat.objects("c", "ventes")  # charge ventes aussi
+    await cat.search_columns("c", "id")
+    avant = fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"]
+    await cat.refresh("c")
+    await cat.search_columns("c", "id")  # attend la restauration
+    statut = cat.status("c")
+    assert statut["status"] == "ready"
+    assert statut["columnsSchemas"] == ["public", "ventes"]
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == avant + 2
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS"] == 0
+    assert fake.counts["SQL_LOAD_SCHEMAS"] == 2
+
+
+async def test_CA_L21_04_l_expiration_garde_aussi_le_perimetre():
+    horloge = Horloge()
+    cat, fake = make_catalog(clock=horloge)
+    await cat.columns("c", "public", "clients")
+    horloge.t += 25 * 3600
+    await cat.schemas("c")  # recree l'entree expiree
+    await cat.search_columns("c", "id")
+    assert cat.status("c")["columnsSchemas"] == ["public"]
+    assert fake.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == 2
+
+
+async def test_CA_L21_04_un_schema_disparu_n_est_pas_recharge_ni_en_erreur():
+    cat, fake = make_catalog()
+    await cat.columns("c", "public", "clients")
+    fake.catalogue.schemas = [s for s in fake.catalogue.schemas if s[0] != "public"]
+    await cat.refresh("c")
     await cat.search_columns("c", "id")
     assert cat.status("c")["status"] == "ready"
-
-
-async def test_colonnes_d_un_schema_sans_attendre_les_autres():
-    """P-19 : un schema se charge seul, meme si le chargement global est bloque."""
-    gate = asyncio.Event()
-    cat, ex = make_catalog(catalogue=CatalogueData(gate=gate))
-    res = await cat.search_columns("c", "nom", schema="public")
-    assert [i["object"] for i in res["items"]] == ["clients"]
-    assert ex.counts["SQL_LOAD_TABLE_COLUMNS_OF"] == 1
-    assert cat.status("c")["status"] == "objects"
-    gate.set()
+    assert cat.status("c")["columnsSchemas"] == []
 
 
 async def test_actualisation_d_un_schema_seulement():
@@ -425,7 +482,8 @@ async def test_aucune_requete_hors_catalogue_ni_projection():
     await cat.columns("c", "public", "clients")
     await cat.search_columns("c", "id")
     assert not any("projection" in sql.lower() for sql in fake.sql)
-    assert all(not p for p in fake.params if p is not None)  # chargements sans parametre
+    # Seuls les chargements d'un schema portent un parametre lie : son nom (RT-02).
+    assert all(p == ("public",) for p in fake.params if p)
 
 
 # ---------------------------------------------------------------- API

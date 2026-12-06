@@ -36,7 +36,8 @@ class FakeCursor:
             self._rows = [(i,) for i in range(self.conn.row_count)]
 
     def fetchmany(self, size: int) -> list[tuple[Any, ...]]:
-        return self._rows[:size]
+        batch, self._rows = self._rows[:size], self._rows[size:]  # le curseur avance (lot 20)
+        return batch
 
     def close(self) -> None:
         pass

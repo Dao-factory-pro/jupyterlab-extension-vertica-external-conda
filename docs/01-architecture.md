@@ -19,7 +19,7 @@ d'authentification (lot 14) est envoyé une fois au serveur et jamais conservé 
   [synthèse](synthese.md) § 3 et le lot 14.
 - Aucun accès à Internet : `reseau.py` refuse les connexions sortantes vers une adresse publique ([sécurité réseau](securite-reseau.md)).
 - Squelette généré à l'origine depuis le modèle officiel des extensions JupyterLab (type frontend + serveur).
-- Distribution : paquet conda (`conda-recipe/`) installé dans l'environnement conda global (D-C1).
+- Distribution : paquet pip (wheel) installé dans l'environnement conda global.
 
 ## Arborescence
 
@@ -46,7 +46,7 @@ jupyterlab-vertica-explorer/
 │   └── __tests__/                      # jest
 ├── schema/plugin.json                  # paramètres utilisateur
 ├── ui-tests/                           # Galata (Playwright), API simulée
-├── tools/                              # scripts : traçabilité, schémas, diagnostic, exploration
+├── tools/                              # scripts : traçabilité, schémas, diagnostic, exploration, wheel « tout compris », alignement de package.json sur un registre npm interne
 ├── tests/                              # tests du dépôt : documentation, outils
 ├── docs/                               # documentation (point d'entrée : docs/synthese.md)
 └── specs/                              # une fiche par lot
@@ -66,7 +66,7 @@ La connexion est désignée par son nom (`connection`).
 | POST | `/connections/{name}/close` | 1 | Ferme la session (reconnexion au prochain appel) |
 | GET | `/connections/{name}/auth-info?login=` | 14 | État d'authentification : login proposé, méthode exigée (sonde), Kerberos disponible, chiffrement ; **sans secret** |
 | POST | `/connections/{name}/authenticate` | 14 | Corps : login, mot de passe, `write` (session d'écriture) ; ouvre la session ; ne renvoie que la méthode |
-| GET | `/connections/{name}/catalog` | cache | État du cache du catalogue (`absent`, `loading`, `objects`, `ready`, `error`, dates, effectifs) |
+| GET | `/connections/{name}/catalog[?size=true]` | cache, 16 | État du cache du catalogue (`absent`, `loading`, `objects`, `ready`, `error`, dates, effectifs) ; `size=true` ajoute `sizeBytes`, la taille estimée en octets |
 | POST | `/connections/{name}/catalog/refresh` | cache | Jette et relit tout le catalogue de la connexion |
 | POST | `/connections/{name}/schemas/{schema}/catalog/refresh` | cache | Relit un seul schéma |
 | GET | `/schemas?connection=` | 2 | Liste des schémas |
@@ -76,11 +76,12 @@ La connexion est désignée par son nom (`connection`).
 | GET | `/columns/search?connection=&q=&limit=&schema=` | 2 | Recherche de colonnes (tables et vues), dans un schéma ou tous |
 | GET | `/objects/info?connection=&schema=&object=` | 2 | Type (table, table temporaire, vue) et date de création |
 | POST | `/sql/select` | 5 | Génère un `SELECT` (corps : connexion, schéma, objet, colonnes, limite) |
-| POST | `/preview` | 6 | Aperçu des données |
+| POST | `/preview` | 6 | Aperçu des données (`"async": true` : voir le lot 18) |
 | POST | `/stats` | 7 | Statistiques de colonnes |
-| GET | `/stats/estimate?connection=&schema=&object=` | 7 | Nombre de lignes estimé (`projection_storage`), sans parcourir la table |
+| GET | `/stats/estimate?connection=&schema=&object=` | 7 | Nombre de lignes exact par `SELECT COUNT(*)` (D-93) ; le nom « estimate » est conservé |
 | POST | `/sql/run` | 8 | Exécute une requête saisie (lecture, ou modification confirmée) |
 | POST | `/sql/stats` | 8 | Statistiques du résultat d'une requête de lecture |
+| GET | `/executions/{id}` | 15 | État d'une exécution lancée avec `"async": true` (`running`, `done` + résultat, `error` + erreur) |
 | POST | `/executions/{id}/cancel` | 6 | Annule une exécution en cours |
 
 Détails des paramètres et des réponses : dans la fiche de chaque lot, qui prévaut sur ce tableau en cas d'écart (corriger alors ce

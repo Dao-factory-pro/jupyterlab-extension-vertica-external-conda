@@ -66,9 +66,9 @@ export function formatCreated(iso: string | null | undefined): string {
     : date.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** « ≈ 1 234 567 » ; « — » si la taille est inconnue (vue, droits insuffisants). */
-export function formatEstimatedRows(rows: number | null | undefined): string {
+/** « 1 234 567 » ; « — » si le nombre est inconnu (vue, droits insuffisants). */
+export function formatRowCount(rows: number | null | undefined): string {
   return rows === null || rows === undefined
     ? labels.statsNone
-    : `≈ ${rows.toLocaleString('fr-FR')}`;
+    : rows.toLocaleString('fr-FR');
 }

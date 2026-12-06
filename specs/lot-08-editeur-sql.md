@@ -52,6 +52,7 @@ statistiques de ce résultat.
 - **EXG-L8-11** — Une requête de modification demande d'abord une confirmation (boîte de dialogue montrant l'instruction ; « Annuler » par défaut) ; refuser n'exécute rien.
 - **EXG-L8-12** — Auto-complétion (Ctrl+Espace ou à la frappe) : mots-clés et fonctions courantes ; schémas ; après `schéma.` les tables et vues de ce schéma ; après `table.` ou `alias.` ou `schéma.table.` les colonnes (les alias sont lus dans les clauses `FROM` et `JOIN` du texte) ; au plus 100 propositions ; les noms sont insérés avec la règle `quoteIfNeeded`. Un échec de chargement n'affiche pas d'erreur bloquante : les mots-clés restent proposés.
 - **EXG-L8-13** — Depuis le menu contextuel d'une table ou vue, « Requête SQL » ouvre un onglet pré-rempli avec `SELECT *` / `FROM "schéma"."objet"` / `LIMIT 100` ; fermer l'onglet détruit son brouillon (comme D-36).
+- **EXG-L8-18** — Les statistiques d'un résultat dont plusieurs colonnes portent le même nom (jointure) ne sont plus refusées : les homonymes reçoivent des noms distincts (`id`, `id_2`, `id_3`…, casse ignorée), posés par une liste de noms de colonnes sur la table dérivée (`) AS q ("id", "id_2")`), sans réécrire le SQL de l'utilisateur.
 
 ## Contrat
 
@@ -88,6 +89,7 @@ Réglages : `sqlDefaultRows` (1 000), `sqlMaxRows` (10 000, côté serveur `VEXP
 - **CA-L8-14** — Si le chargement des tables échoue, l'auto-complétion propose encore les mots-clés sans afficher d'erreur (EXG-L8-12).
 - **CA-L8-16** — Le bouton « Exécuter » est coloré par la couleur d'accent du thème (clair et sombre), distincte de celle des autres boutons, sans couleur codée en dur (EXG-L8-09).
 - **CA-L8-15** — Le menu contextuel d'une table ou vue propose « Requête SQL » et ouvre un onglet pré-rempli ; fermer puis rouvrir donne un onglet neuf (EXG-L8-13).
+- **CA-L8-17** — Des colonnes homonymes donnent des noms distincts et la requête de statistiques porte la liste de noms ; sans homonyme, la requête est inchangée (EXG-L8-18).
 
 ## Tests attendus
 

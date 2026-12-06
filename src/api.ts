@@ -2,6 +2,7 @@ import { URLExt } from '@jupyterlab/coreutils';
 import { ServerConnection } from '@jupyterlab/services';
 
 import { getLanguage, labels } from './labels';
+import { ExecutionState, runLong } from './long-run';
 import { isSameOrigin } from './network-guard';
 
 /** Erreur renvoyee par le backend (docs/01-architecture.md). */
@@ -183,6 +184,10 @@ export interface ICatalogStatus {
   loadedAt: number | null;
   expiresAt: number | null;
   counts: { schemas: number; objects: number; columns: number } | null;
+  /** Memoire estimee du cache en octets ; seulement si demandee (lot 19). */
+  sizeBytes?: number | null;
+  /** Schemas dont les colonnes sont dans le cache, tries (lot 21, D-92). */
+  columnsSchemas?: string[];
 }
 
 /** Contrat REST utilise par l'arbre ; remplacable par une API simulee dans les tests. */
@@ -194,8 +199,11 @@ export interface IExplorerApi {
     connection: string,
     schema: string
   ): Promise<ICatalogStatus>;
-  /** Etat du cache du catalogue, sans rien charger. */
-  getCatalogStatus(connection: string): Promise<ICatalogStatus>;
+  /** Etat du cache du catalogue, sans rien charger ; `withSize` ajoute la taille estimee. */
+  getCatalogStatus(
+    connection: string,
+    withSize?: boolean
+  ): Promise<ICatalogStatus>;
   listConnections(): Promise<string[]>;
   listSchemas(connection: string, includeSystem: boolean): Promise<string[]>;
   listObjects(
@@ -361,6 +369,30 @@ function query(params: Record<string, string | number | boolean>): string {
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
+/**
+ * Execution longue (apercu, statistiques, SQL) : le POST rend aussitot, puis le resultat est lu
+ * par de courtes requetes (lot 18, D-87). `body.executionId` est obligatoire.
+ */
+function requestLong<T>(
+  endPoint: string,
+  body: Record<string, unknown>
+): Promise<T> {
+  const id = String(body.executionId);
+  return runLong<T>({
+    start: () =>
+      requestAPI(endPoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, async: true })
+      }),
+    poll: () => requestAPI<ExecutionState<T>>(`executions/${enc(id)}`),
+    sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+    // L'erreur de l'execution garde le meme code que dans la reponse synchrone d'avant.
+    toError: error => new ApiError(200, error),
+    isNetworkError: error => error instanceof ServerConnection.NetworkError
+  });
+}
+
 /** Implementation HTTP de IExplorerApi. */
 export class HttpExplorerApi implements IExplorerApi, ISqlApi {
   async listConnections(): Promise<string[]> {
@@ -449,17 +481,13 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
     sql: string,
     options: ISqlRunOptions
   ): Promise<ISqlResult> {
-    return requestAPI<ISqlResult>('sql/run', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        connection,
-        sql,
-        rows: options.rows,
-        timeoutSeconds: options.timeoutSeconds,
-        executionId: options.executionId,
-        confirmWrite: options.confirmWrite ?? false
-      })
+    return requestLong<ISqlResult>('sql/run', {
+      connection,
+      sql,
+      rows: options.rows,
+      timeoutSeconds: options.timeoutSeconds,
+      executionId: options.executionId,
+      confirmWrite: options.confirmWrite ?? false
     });
   }
 
@@ -468,18 +496,14 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
     sql: string,
     options: IStatsOptions
   ): Promise<IStatsResult> {
-    return requestAPI<IStatsResult>('sql/stats', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        connection,
-        sql,
-        mode: options.mode,
-        sampleRows: options.sampleRows,
-        confirm: options.confirm ?? false,
-        timeoutSeconds: options.timeoutSeconds,
-        executionId: options.executionId
-      })
+    return requestLong<IStatsResult>('sql/stats', {
+      connection,
+      sql,
+      mode: options.mode,
+      sampleRows: options.sampleRows,
+      confirm: options.confirm ?? false,
+      timeoutSeconds: options.timeoutSeconds,
+      executionId: options.executionId
     });
   }
 
@@ -525,8 +549,14 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
     );
   }
 
-  async getCatalogStatus(connection: string): Promise<ICatalogStatus> {
-    return requestAPI<ICatalogStatus>(`connections/${enc(connection)}/catalog`);
+  async getCatalogStatus(
+    connection: string,
+    withSize = false
+  ): Promise<ICatalogStatus> {
+    return requestAPI<ICatalogStatus>(
+      `connections/${enc(connection)}/catalog` +
+        (withSize ? query({ size: true }) : '')
+    );
   }
 
   async refreshCatalog(connection: string): Promise<ICatalogStatus> {
@@ -570,18 +600,14 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
       executionId: string;
     }
   ): Promise<IPreviewResult> {
-    return requestAPI<IPreviewResult>('preview', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        connection,
-        schema,
-        object,
-        rows: options.rows,
-        offset: options.offset ?? 0,
-        timeoutSeconds: options.timeoutSeconds,
-        executionId: options.executionId
-      })
+    return requestLong<IPreviewResult>('preview', {
+      connection,
+      schema,
+      object,
+      rows: options.rows,
+      offset: options.offset ?? 0,
+      timeoutSeconds: options.timeoutSeconds,
+      executionId: options.executionId
     });
   }
 
@@ -606,20 +632,16 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
     object: string,
     options: IStatsOptions
   ): Promise<IStatsResult> {
-    return requestAPI<IStatsResult>('stats', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        connection,
-        schema,
-        object,
-        columns: [],
-        mode: options.mode,
-        sampleRows: options.sampleRows,
-        confirm: options.confirm ?? false,
-        timeoutSeconds: options.timeoutSeconds,
-        executionId: options.executionId
-      })
+    return requestLong<IStatsResult>('stats', {
+      connection,
+      schema,
+      object,
+      columns: [],
+      mode: options.mode,
+      sampleRows: options.sampleRows,
+      confirm: options.confirm ?? false,
+      timeoutSeconds: options.timeoutSeconds,
+      executionId: options.executionId
     });
   }
 

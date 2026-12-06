@@ -256,7 +256,9 @@ class StatsExecutor:
         if sql.rstrip().endswith("LIMIT 0"):
             return ExecutionResult("x", self.names, [], False, list(self.types))
         # une ligne : COUNT(*), puis (nonNull, distinct, min, max, avg, stddev) numerique
-        return ExecutionResult("x", [], [(4, 4, 4, 1, 4, Decimal("2.5"), Decimal("1.29"))], False)
+        n_cols = max(1, len(self.names))
+        row = (4,) + (4, 4, 1, 4, Decimal("2.5"), Decimal("1.29")) * n_cols
+        return ExecutionResult("x", [], [row], False)
 
 
 def stats_service(names=("id",), types=("Integer",)):
@@ -293,10 +295,20 @@ async def test_CA_L8_08_mode_complet_avec_confirmation_et_colonnes_en_double():
     res = await service.stats("c", "SELECT id FROM t", mode="full", confirm=True)
     assert res["mode"] == "full" and res["exact"] is True
     assert "LIMIT" not in ex.queries[-1].replace("LIMIT 0", "")
-    dup, _ = stats_service(names=("a", "a"), types=("Integer", "Integer"))
-    with pytest.raises(ExplorerError) as exc:
-        await dup.stats("c", "SELECT a, a FROM t", sample_rows=10)
-    assert "double" in exc.value.message
+
+
+async def test_CA_L8_17_colonnes_homonymes_d_une_jointure():
+    """CA-L8-17 : les colonnes de meme nom recoivent des noms distincts, sans erreur."""
+    dup, ex = stats_service(names=("a", "A", "a", "a_2"), types=("Integer",) * 4)
+    res = await dup.stats("c", "SELECT x.a, y.a FROM x JOIN y ON 1=1", sample_rows=10)
+    names = [c["name"] for c in res["columns"]]
+    assert len(set(n.lower() for n in names)) == 4 and names[0] == "a"
+    compute = ex.queries[-1]
+    assert re.search(r'\) AS q \("a", "[^"]+", "[^"]+", "a_2"\)', compute)
+    # Sans homonymes, la requete n'est pas modifiee.
+    ok, ex2 = stats_service(names=("a", "b"), types=("Integer", "Integer"))
+    await ok.stats("c", "SELECT a, b FROM t", sample_rows=10)
+    assert ") AS q (" not in ex2.queries[-1]
 
 
 # ------------------------------------------------------------------ API

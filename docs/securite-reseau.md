@@ -42,7 +42,8 @@ test.
 
 ## Exception : outil de construction
 
-Le build conda (`make package`, recette `conda-recipe/`) télécharge les dépendances depuis conda-forge et le frontend depuis npm : c'est un outil de construction exécuté hors du paquet livré, qui n'en fait pas partie. Aucun outil livré ne télécharge (D-C1).
+`tools/build_fat_wheel.py` lance `pip download` pour rassembler les dépendances du wheel « tout compris ». C'est un outil de
+construction exécuté hors du poste de travail, il n'est pas livré dans le paquet de l'extension : il est donc autorisé.
 
 ## Ce qui reste hors du dépôt
 

@@ -3,12 +3,52 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
-## Non publié
+## 0.7.3 — 2026-12-03
 
 ### Modifié
-- **Build et installation par conda uniquement** (D-C1) : le paquet est `conda-recipe/` (`make package`), installé par `make install`.
-  La release publie un fichier `.conda` au lieu du wheel pip et du wheel « tout compris », retiré (CA-L10-06). `environment.yml` corrigé
-  (`jupyter_server`) et complété par `conda-build` et `conda`.
+- **Colonnes chargées par schéma ouvert** (lot 21, D-92) : plus de lecture des colonnes de tout le catalogue ; ouvrir un schéma charge les siennes.
+  Une actualisation relit les objets et les colonnes des seuls schémas déjà chargés. Le menu « État du catalogue » liste ces schémas et
+  l'arbre les signale par un voyant. La recherche de colonnes « partout » ne porte plus que sur les schémas chargés.
+- **Nombre de lignes d'une table** (D-93) : lu automatiquement par `SELECT COUNT(*)` (fiche de l'aperçu et confirmation du mode complet),
+  sans passer par les projections ; les boutons « Estimer… » sont retirés.
+
+## 0.7.2 — 2026-12-03
+
+### Corrigé
+- **Statistiques d'une jointure** (EXG-L8-18, D-91) : les colonnes de même nom (`id` dans deux tables jointes) ne font plus échouer les
+  statistiques ; elles sont renommées `id`, `id_2`… dans le résultat.
+
+## 0.7.1 — 2026-12-03
+
+Cache du catalogue beaucoup moins gourmand en mémoire.
+
+### Modifié
+- **Cache du catalogue compact** (lot 20, D-90) : les colonnes sont stockées par table, en colonnes, avec les chaînes partagées, et la
+  requête unique du catalogue est lue par paquets de 20 000 lignes (plus de pic de mémoire au chargement). Mesuré hors Vertica sur
+  1 million de colonnes : ≈ 300 Mo → ≈ 25 Mo. L'API ne change pas ; la taille réelle se lit dans « État du catalogue… ».
+
+## 0.7.0 — 2026-12-03
+
+Requêtes longues derrière un proxy, menu d'état du catalogue et corrections de l'auto-complétion.
+
+### Ajouté
+- **Exécutions longues en arrière-plan** (lot 18, D-87) : aperçu, statistiques et éditeur SQL ne gardent plus une connexion HTTP
+  ouverte pendant toute la requête. Le serveur répond aussitôt et le navigateur interroge le résultat par de courtes requêtes ; une
+  requête de plus de 30 à 60 s n'est plus coupée par un proxy qui ferme les connexions inactives. Nouvelle route
+  `GET /executions/{id}` ; le mode synchrone reste disponible (`async` absent).
+- **Menu « État du catalogue… »** (lot 19, D-88) : menu ⋯ du panneau. Statut, dates de lecture et d'expiration, nombre de schémas,
+  de tables et vues, de colonnes et **taille estimée du cache en ko**.
+
+### Modifié
+- La ligne d'état du catalogue n'affiche plus le nombre d'objets et de colonnes (ils sont dans le menu « État du catalogue »).
+
+### Corrigé
+- **Auto-complétion avec des identifiants entre guillemets** (D-89) : après `JOIN "Schéma"."Table" `, la suggestion répondait
+  « Suggestions indisponibles : Objet introuvable » en cherchant `schéma.schéma`. Un guillemet fermant suivi d'un espace n'est plus
+  pris pour une saisie commencée.
+- **Tables sans schéma** : une table déjà écrite sans schéma (à gauche du `JOIN`, ou jointe) est cherchée dans son schéma d'origine,
+  et non plus seulement dans le schéma sélectionné dans le panneau.
+- **Casse** : `ventes.clients` retrouve `Ventes.Clients` (Vertica ne distingue pas la casse).
 
 ## 0.6.1 — 2026-12-02
 

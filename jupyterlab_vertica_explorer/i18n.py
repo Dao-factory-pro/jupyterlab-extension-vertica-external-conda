@@ -87,6 +87,12 @@ _RAW_RULES: list[tuple[str, _Template]] = [
     (r"^Corps JSON invalide\.$", "Invalid JSON body."),
     (r"^Réponse vide du serveur Vertica\.$", "Empty response from the Vertica server."),
     (r"^Exécution inconnue ou déjà terminée\.$", "Unknown or already finished execution."),
+    (r"^Cette exécution existe déjà\.$", "This execution already exists."),
+    (r"^executionId requis en mode asynchrone\.$", "executionId is required in asynchronous mode."),
+    (
+        r"^Trop d'exécutions suivies en même temps\.$",
+        "Too many executions are being tracked at the same time.",
+    ),
     (
         r"^rows doit être un entier supérieur ou égal à 1\.$",
         "rows must be an integer greater than or equal to 1.",

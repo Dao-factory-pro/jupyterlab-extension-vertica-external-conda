@@ -8,19 +8,28 @@ Prérequis : Python ≥ 3.12 et Node.js ≥ 22.12 (le plus simple : l'environnem
 
 ```bash
 mamba env create -f environment.yml && mamba activate jupyterlab-vertica-explorer
-make install          # paquet conda (conda-recipe/) construit et installé + jlpm install
+make install          # pip install -e ".[dev,test]" + jlpm install
 ```
 
 `jlpm` est le yarn de JupyterLab ; `yarn` ou `npm` conviennent aussi.
 
-L'extension est un paquet conda : `make install` la construit et l'installe dans l'environnement actif (pas de lien vers le dépôt).
+Lier l'extension de développement à JupyterLab (une seule fois) :
+
+```bash
+jupyter-builder develop . --overwrite
+jupyter server extension enable jupyterlab_vertica_explorer
+```
 
 ## Boucle de travail
 
 ```bash
-make install          # à refaire après chaque modification de src/ ou du Python
+jlpm build            # à refaire après chaque modification de src/
 jupyter lab           # lancer JupyterLab avec l'extension
+# ou, pour reconstruire automatiquement à chaque enregistrement :
+jlpm watch            # dans un terminal ; jupyter lab dans un autre, puis recharger la page
 ```
+
+Après un `pip install -e .`, relancer `jupyter-builder develop . --overwrite` : l'installation recopie le dossier compilé.
 
 ## Les contrôles
 
@@ -39,7 +48,7 @@ critères d'acceptation, et vérification des schémas.
 ### Tests d'interface (Galata / Playwright)
 
 JupyterLab doit tourner sur `http://localhost:8888`, sans authentification, avec l'extension reconstruite **et** réinstallée
-(`make install`).
+(`jlpm build` puis `pip install -e .`).
 
 ```bash
 cd ui-tests
@@ -63,13 +72,17 @@ change, modifier `tools/build_schemas.py` puis le relancer.
 ## Authentification des routes
 
 Chaque méthode de chaque handler porte `@tornado.web.authenticated`, ou, pour une route publique, `@allow_unauthenticated` /
-`@ws_authenticated` (`jupyter_server.auth.decorator`).
+`@ws_authenticated` (`jupyter_server.auth.decorator`). Le workflow `build` le vérifie avec `python .github/scripts/check_auth.py`.
 
 ## Désinstaller l'environnement de développement
 
 ```bash
-conda remove jupyterlab_vertica_explorer
+jupyter server extension disable jupyterlab_vertica_explorer
+pip uninstall jupyterlab_vertica_explorer
 ```
+
+En mode développement, supprimer aussi le lien symbolique `jupyterlab-vertica-explorer` créé par `jupyter-builder develop` : le dossier
+`labextensions` est indiqué par `jupyter labextension list`.
 
 ## Publier
 

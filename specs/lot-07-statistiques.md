@@ -31,7 +31,7 @@ confirmation explicite.
 - **EXG-L7-02** — Métriques communes : nombre de valeurs non nulles, nombre de nulles, taux de nulles, nombre de valeurs distinctes.
 - **EXG-L7-03** — Numériques : minimum, maximum, moyenne, écart-type. Texte : longueur minimale et maximale, minimum et maximum alphabétiques. Dates et heures : minimum et maximum. Booléens : nombre de vrai et de faux. Les types non gérés (binaire, géométrie, etc.) ne reçoivent que les métriques communes qui s'y appliquent. Une moyenne ou un écart-type **non définis** (par exemple une seule valeur non nulle : Vertica renvoie `NaN`) sont renvoyés `null` et affichés « — ».
 - **EXG-L7-04** — Mode `sample` : taille `sampleRows` par défaut `statsSampleRows` (**10 000**, D-49), plafonnée à `statsMaxSampleRows` (au-delà : `LIMIT_EXCEEDED`). La méthode d'échantillonnage retenue après le spike (Q-15) est indiquée dans la réponse.
-- **EXG-L7-05** — Mode `full` : exige `confirm: true` dans la requête ; l'interface affiche d'abord une confirmation avec la taille estimée de la table si elle est disponible (Q-16) ; sans confirmation, le serveur refuse (`INVALID_REQUEST`).
+- **EXG-L7-05** — Mode `full` : exige `confirm: true` dans la requête ; l'interface affiche d'abord une confirmation avec le nombre de lignes de la table (`SELECT COUNT(*)`, lu automatiquement à l'ouverture de la confirmation ; D-93), s'il est disponible ; sans confirmation, le serveur refuse (`INVALID_REQUEST`).
 - **EXG-L7-06** — Les deux modes sont soumis au timeout `queryTimeoutSeconds` (valeur propre aux statistiques réglable dans la requête, plafonnée côté serveur) et sont annulables (RT-08).
 - **EXG-L7-07** — Si l'échantillon est plus grand que la table, les résultats sont exacts et la réponse l'indique (`exact: true`).
 - **EXG-L7-08** — Le SQL est construit côté serveur, identifiants revalidés et quotés ; aucune valeur de colonne n'est interpolée.
@@ -67,7 +67,7 @@ Précisions (D-30, D-31) :
 - Les clés propres à une famille de types sont absentes pour les autres (`minLength`, `maxLength` pour
   le texte ; `trues`, `falses` pour les booléens) ; `distinct` vaut `null` pour les types non gérés.
 - `GET /stats/estimate?connection=C&schema=S&object=O` → `{"estimatedRows": 1234567}` ou `null` si
-  l'estimation est indisponible (utilisée par la confirmation du mode complet).
+  le comptage est indisponible (`SELECT COUNT(*)`, exact ; utilisé par la confirmation du mode complet).
 - `POST /executions/{id}/cancel` arrête toutes les requêtes du calcul, y compris celles à venir.
 
 ## Critères d'acceptation

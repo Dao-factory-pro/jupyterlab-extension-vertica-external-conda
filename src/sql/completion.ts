@@ -153,8 +153,57 @@ export function inLiteralOrComment(text: string, pos: number): boolean {
   return false;
 }
 
-const CHAIN =
-  /(?:(?:"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_$]*)\.)*(?:"(?:[^"]|"")*"?|[A-Za-z_0-9$]*)$/;
+/**
+ * Chaine d'identifiants qui se termine au curseur (`a."B c".d`), lue en tenant compte des guillemets :
+ * un guillemet fermant n'est jamais pris pour un guillemet ouvrant (D-89). Une lecture « depuis la
+ * fin » par expression reguliere confondait `"Schema" ` suivi d'un espace avec une saisie commencee.
+ */
+export function chainBefore(before: string): string {
+  // Appariement des guillemets, de gauche a droite : `""` dans un identifiant est un guillemet echappe.
+  const opened = new Map<number, number>(); // guillemet fermant -> guillemet ouvrant
+  let open = -1;
+  for (let i = 0; i < before.length; i++) {
+    if (before[i] !== '"') {
+      continue;
+    }
+    if (open < 0) {
+      open = i;
+    } else if (before[i + 1] === '"') {
+      i++;
+    } else {
+      opened.set(i, open);
+      open = -1;
+    }
+  }
+  const IDENT_CHAR = /[A-Za-z_0-9$]/;
+  let start = before.length;
+  if (open >= 0) {
+    start = open; // identifiant entre guillemets en cours de saisie
+  } else if (opened.has(before.length - 1)) {
+    start = opened.get(before.length - 1) as number; // guillemet fermant juste avant le curseur
+  } else {
+    while (start > 0 && IDENT_CHAR.test(before[start - 1])) {
+      start--;
+    }
+  }
+  // Parties precedentes : `<partie>.` collees les unes aux autres.
+  while (start > 0 && before[start - 1] === '.') {
+    const end = start - 1;
+    let from = end;
+    if (end > 0 && opened.has(end - 1)) {
+      from = opened.get(end - 1) as number;
+    } else {
+      while (from > 0 && IDENT_CHAR.test(before[from - 1])) {
+        from--;
+      }
+      if (from === end || /^[0-9]/.test(before.slice(from, end))) {
+        break;
+      }
+    }
+    start = from;
+  }
+  return before.slice(start);
+}
 
 /** Decoupe `a."b.c".d` en parties, sans retirer les guillemets. */
 function splitChain(chain: string): string[] {
@@ -348,6 +397,76 @@ function atQueryStart(text: string, pos: number, chain: string): boolean {
   return (end < 0 ? rest : rest.slice(0, end)).trim() === '';
 }
 
+/**
+ * Colonnes d'une table ecrite dans la requete (D-89). Vertica ne distingue pas les majuscules des
+ * minuscules et une table sans schema peut etre dans n'importe quel schema : on cherche donc
+ * (1) dans le schema indique, sinon le schema par defaut, sans tenir compte de la casse ;
+ * (2) pour une table sans schema, dans les autres schemas (recherche globale). Le message d'erreur
+ * n'est garde que si rien n'est trouve.
+ */
+async function loadColumns(
+  ref: { schema?: string; table: string },
+  data: ICompletionData,
+  defaultSchema: string,
+  notes: ICompletionNotes
+): Promise<IColumnInfo[]> {
+  const silent: ICompletionNotes = {};
+  const schemas = await safe(() => data.schemas(), [] as string[], silent);
+  const canonical = (name: string): string =>
+    schemas.find(s => s.toLowerCase() === name.toLowerCase()) ?? name;
+  const tryIn = async (schema: string): Promise<IColumnInfo[] | null> => {
+    try {
+      return await data.columns(schema, ref.table);
+    } catch {
+      // meme nom a la casse pres ?
+    }
+    const rows = await safe(
+      () => data.objects(schema, ref.table),
+      [] as { name: string; kind: 'table' | 'view' }[],
+      silent
+    );
+    const same = rows.find(
+      r => r.name.toLowerCase() === ref.table.toLowerCase()
+    );
+    if (!same) {
+      return null;
+    }
+    try {
+      return await data.columns(schema, same.name);
+    } catch {
+      return null;
+    }
+  };
+  const first = canonical(ref.schema ?? defaultSchema);
+  const found = await tryIn(first);
+  if (found) {
+    return found;
+  }
+  if (ref.schema === undefined && data.search) {
+    const matches = (
+      await safe(
+        () =>
+          (data.search as NonNullable<ICompletionData['search']>)(ref.table),
+        [] as IFoundTable[],
+        silent
+      )
+    ).filter(
+      m =>
+        m.name.toLowerCase() === ref.table.toLowerCase() &&
+        m.schema.toLowerCase() !== first.toLowerCase()
+    );
+    for (const m of matches) {
+      try {
+        return await data.columns(m.schema, m.name);
+      } catch {
+        // on essaie la suivante
+      }
+    }
+  }
+  // Rien trouve : on garde la cause (par exemple catalogue en cours de chargement).
+  return safe(() => data.columns(first, ref.table), [] as IColumnInfo[], notes);
+}
+
 interface IJoinContext {
   /** Table qui vient d'etre jointe (derniere reference du texte). */
   table: ITableRef;
@@ -452,11 +571,7 @@ async function joinItems(
     return [];
   }
   const target = refs[index];
-  const targetColumns = await safe(
-    () => data.columns(target.schema ?? defaultSchema, target.table),
-    [] as IColumnInfo[],
-    notes
-  );
+  const targetColumns = await loadColumns(target, data, defaultSchema, notes);
   if (targetColumns.length === 0) {
     return [];
   }
@@ -476,11 +591,7 @@ async function joinItems(
     if (otherName.toLowerCase() === targetName.toLowerCase()) {
       continue; // ambigu : meme nom sans alias
     }
-    const columns = await safe(
-      () => data.columns(other.schema ?? defaultSchema, other.table),
-      [] as IColumnInfo[],
-      notes
-    );
+    const columns = await loadColumns(other, data, defaultSchema, notes);
     for (const p of joinPairs(
       other.table,
       columns,
@@ -550,7 +661,7 @@ async function computeInner(
     return none;
   }
   const before = text.slice(0, pos);
-  const chain = CHAIN.exec(before)?.[0] ?? '';
+  const chain = chainBefore(before);
   const parts = splitChain(chain);
   const last = parts[parts.length - 1];
   const prefix = unquote(last);
@@ -594,7 +705,12 @@ async function computeInner(
   }
   if (qualifiers.length === 2) {
     const [schema, table] = qualifiers;
-    const cols = await safe(() => data.columns(schema, table), [], notes);
+    const cols = await loadColumns(
+      { schema, table },
+      data,
+      defaultSchema,
+      notes
+    );
     return { from, items: rank(columnItems(cols, table), prefix) };
   }
   // Le mot en cours de saisie ne compte pas comme une table de la requete.
@@ -622,11 +738,7 @@ async function computeInner(
       refs.find(r => !r.alias && r.table.toLowerCase() === q) ??
       refs.find(r => r.table.toLowerCase() === q);
     if (ref) {
-      const cols = await safe(
-        () => data.columns(ref.schema ?? defaultSchema, ref.table),
-        [],
-        notes
-      );
+      const cols = await loadColumns(ref, data, defaultSchema, notes);
       return { from, items: rank(columnItems(cols, ref.table), prefix) };
     }
     const schemas = await safe(() => data.schemas(), [] as string[], notes);
@@ -661,9 +773,10 @@ async function computeInner(
       );
       return { from, items: ranked };
     }
-    const cols = await safe(
-      () => data.columns(defaultSchema, qualifiers[0]),
-      [],
+    const cols = await loadColumns(
+      { table: qualifiers[0] },
+      data,
+      defaultSchema,
       notes
     );
     return { from, items: rank(columnItems(cols, qualifiers[0]), prefix) };
@@ -720,11 +833,7 @@ async function computeInner(
         ? `${labels.completionAliasOf} ${ref.table}`
         : labels.completionQueryTable
     });
-    const cols = await safe(
-      () => data.columns(ref.schema ?? defaultSchema, ref.table),
-      [],
-      notes
-    );
+    const cols = await loadColumns(ref, data, defaultSchema, notes);
     items.push(...columnItems(cols, ref.table));
   }
   const ranked = rank(items, prefix);

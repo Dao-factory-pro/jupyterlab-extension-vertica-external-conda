@@ -46,7 +46,7 @@ Pas de route nouvelle. Fonctions pures dans `src/files/names.ts` : `hasExtension
 - **CA-L10-02** — `extensionFilter('sql')` : un dossier est conservé, `x.sql`/`X.SQL` conservés, `x.csv`, `x.txt`, un carnet `x.ipynb`, un fichier sans extension sont écartés ; `withExtension` ne double pas l'extension (rappel CA-L9-02).
 - **CA-L10-03** — Les libellés `exportCsv`, `sqlOpen`, `sqlSave` valent « Exporter en CSV », « Ouvrir un script (.sql) » et « Enregistrer le script (.sql) » en français ; « Export to CSV », « Load a SQL script » et « Save as SQL » en anglais ; l'aide du lot 0 emploie ces noms.
 - **CA-L10-04** — Feuille de style : aucune couleur en dur (`#`, `rgb(`) dans les nouvelles règles ; les boutons ont une bordure, les éléments cliquables un état de survol et de focus (contrôle automatisé sur `style/base.css`, `tests/test_style_cliquable.py`).
-- **CA-L10-06** — *retiré (D-C1)* : l'outil de wheel « tout compris » est supprimé ; le build est conda uniquement. Test : `tests/test_conda_only.py` (`test_CA_L10_06_outil_wheel_tout_compris_retire`).
+- **CA-L10-06** — `tools/build_fat_wheel.py` : un seul `.dist-info` à la racine, les dépendances et leurs `.dist-info` sous `.data/purelib` ou `platlib`, dossiers `.data` fusionnés, `Requires-Dist` retirés, étiquette de plateforme, `RECORD` complet, doublons différents refusés (`tests/test_build_fat_wheel.py`) ; installation réelle sans réseau vérifiée par le workflow de release.
 - **CA-L10-05** — Galata : les boutons « Exporter en CSV », « Ouvrir un script (.sql) » et « Enregistrer le script (.sql) » existent et fonctionnent comme au lot 9 ; le sélecteur de « Ouvrir un script (.sql) » ne montre pas un fichier `.txt` placé dans le même répertoire, mais montre le `.sql`.
 
 ## Tests attendus

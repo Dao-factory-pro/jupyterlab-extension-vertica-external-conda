@@ -14,7 +14,7 @@ import logging
 import re
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -66,6 +66,13 @@ def assert_read_only(sql: str) -> None:
         )
 
 
+#: Fonction appelee avec chaque paquet de lignes lu (lecture « au fil de l'eau », lot 20).
+RowConsumer = Callable[[list[tuple[Any, ...]]], None]
+
+#: Lignes lues par paquet quand un ``consumer`` est donne.
+STREAM_BATCH_ROWS = 20_000
+
+
 class _CatalogChannelUnavailable(Exception):
     """La session du catalogue ne s'ouvre pas : repli sur la voie utilisateur (D-73)."""
 
@@ -110,8 +117,13 @@ class Executor:
         execution_id: str | None = None,
         write: bool = False,
         channel: str = "user",
+        consumer: RowConsumer | None = None,
     ) -> ExecutionResult:
         """Execute ``sql`` ; leve ``TIMEOUT``, ``LIMIT_EXCEEDED`` ou ``CANCELLED``.
+
+        ``consumer`` (lot 20) : les lignes sont lues par paquets et remises a cette fonction, dans
+        le fil d'execution de la requete ; le resultat rendu n'a alors **aucune ligne** (seul
+        ``truncated`` est renseigne). La memoire ne garde qu'un paquet a la fois.
 
         ``write=True`` (lot 8 uniquement) utilise la session d'ecriture distincte et valide la
         transaction ; sans lui, seules des lectures passent (RT-01).
@@ -135,13 +147,22 @@ class Executor:
         ):
             try:
                 return await self._execute_on(
-                    connection, sql, params, max_rows, timeout, on_overflow, exec_id, False, True
+                    connection,
+                    sql,
+                    params,
+                    max_rows,
+                    timeout,
+                    on_overflow,
+                    exec_id,
+                    False,
+                    True,
+                    consumer,
                 )
             except _CatalogChannelUnavailable:
                 LOG.info("Session du catalogue indisponible pour %s : voie utilisateur", connection)
                 self.manager.mark_catalog_unavailable(connection)
         return await self._execute_on(
-            connection, sql, params, max_rows, timeout, on_overflow, exec_id, write, False
+            connection, sql, params, max_rows, timeout, on_overflow, exec_id, write, False, consumer
         )
 
     async def _execute_on(
@@ -155,6 +176,7 @@ class Executor:
         exec_id: str,
         write: bool,
         catalog: bool,
+        consumer: RowConsumer | None = None,
     ) -> ExecutionResult:
         loop = asyncio.get_running_loop()
         lock = (
@@ -191,7 +213,16 @@ class Executor:
                 self._running[exec_id] = running
             try:
                 return await self._run(
-                    loop, running, exec_id, sql, params, max_rows, timeout, on_overflow, write
+                    loop,
+                    running,
+                    exec_id,
+                    sql,
+                    params,
+                    max_rows,
+                    timeout,
+                    on_overflow,
+                    write,
+                    consumer,
                 )
             finally:
                 running.done = True
@@ -211,10 +242,11 @@ class Executor:
         timeout: float,
         on_overflow: Overflow,
         write: bool = False,
+        consumer: RowConsumer | None = None,
     ) -> ExecutionResult:
         session = running.session
         future = loop.run_in_executor(
-            self.manager.pool, self._blocking, session, sql, params, max_rows, write
+            self.manager.pool, self._blocking, session, sql, params, max_rows, write, consumer
         )
         shielded = asyncio.ensure_future(asyncio.shield(future))
         waiter = asyncio.ensure_future(running.wakeup.wait())
@@ -262,7 +294,12 @@ class Executor:
 
     @staticmethod
     def _blocking(
-        session: Session, sql: str, params: Any, max_rows: int, write: bool = False
+        session: Session,
+        sql: str,
+        params: Any,
+        max_rows: int,
+        write: bool = False,
+        consumer: RowConsumer | None = None,
     ) -> tuple[list[str], list[tuple[Any, ...]], bool, list[str]]:
         cursor = session.conn.cursor()
         try:
@@ -271,6 +308,8 @@ class Executor:
                 description = list(cursor.description or [])
                 columns = [d[0] if isinstance(d, (tuple, list)) else d.name for d in description]
                 types = [_type_name(d) for d in description]
+                if description and consumer is not None:
+                    return columns, [], _stream(cursor, consumer, max_rows), types
                 if description:
                     fetched = cursor.fetchmany(max_rows + 1)
                     rows = [tuple(r) for r in fetched[:max_rows]]
@@ -313,6 +352,21 @@ class Executor:
             running.loop.call_soon_threadsafe(running.wakeup.set)
             found = True
         return found
+
+
+def _stream(cursor: Any, consumer: RowConsumer, max_rows: int) -> bool:
+    """Lit le curseur par paquets pour ``consumer`` ; vrai s'il y a plus de ``max_rows`` lignes."""
+    total = 0
+    while total <= max_rows:
+        batch = cursor.fetchmany(min(STREAM_BATCH_ROWS, max_rows + 1 - total))
+        if not batch:
+            return False
+        total += len(batch)
+        if total > max_rows:
+            consumer([tuple(r) for r in batch[: len(batch) - (total - max_rows)]])
+            return True
+        consumer([tuple(r) for r in batch])
+    return True
 
 
 def _type_name(description: Any) -> str:

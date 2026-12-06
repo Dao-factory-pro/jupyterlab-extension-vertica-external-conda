@@ -57,6 +57,9 @@ raison de ce choix. Il garde la main : tout est une **proposition** de la liste 
 - **EXG-L13-13** — **Alias générés** : quand le curseur suit `JOIN <table> ` **sans alias**, chaque proposition insère l'alias **et** la condition (`co ON c.id = co.client_id`) ; avec un alias déjà saisi, seulement `ON …`. L'alias est tiré du nom de la table : première lettre (`produits` → `p`), initiales d'un nom composé (`lignes_commande` → `lc`) ; en cas de conflit avec un alias ou un nom de table de la requête, avec le début du nom d'une table **sans alias** de la requête (pour ne pas confondre `c` et `clients`), ou avec un mot réservé, on allonge d'une lettre à la fois (`commandes` → `co` si `c` est pris). Les tables déjà écrites ne sont jamais réécrites.
 - **EXG-L13-14** — Après `FROM` ou `JOIN`, un nom non qualifié propose les **tables et vues du schéma par défaut** (et, qualifié, celles du schéma indiqué), comme le fait déjà la saisie d'un schéma suivi d'un point.
 - **EXG-L13-15** — Toute table **ajoutée** par l'auto-complétion est écrite **avec le schéma où elle a été trouvée** (`public.clients`, `ventes.clients_vip`, `public."Mes Données"`) ; hors schéma par défaut le libellé de la liste contient le schéma, et deux tables de même nom dans deux schémas sont deux propositions, après `FROM`, après `JOIN` et en début de requête ; un nom déjà précédé d'un schéma saisi (`ventes.cli`) reste le nom seul (D-62).
+- **EXG-L13-16** — La **fin de la saisie** (le mot ou la chaîne `schéma.table` sous le curseur) est lue en tenant compte des guillemets : un guillemet **fermant** n'est jamais pris pour une saisie commencée. Avant la correction, `… JOIN "Ventes"."Commandes" ` (guillemet fermant puis espace) était lu comme un identifiant en cours, la table devenait « Ventes » sans schéma et l'auto-complétion répondait « Objet introuvable : <schéma par défaut>.Ventes » (D-89).
+- **EXG-L13-17** — Une table **écrite sans schéma** dans la requête (à gauche du `JOIN` ou jointe) est cherchée **dans le schéma par défaut, puis dans les autres schémas** (recherche globale) ; ses colonnes viennent du schéma où elle est trouvée, pas du schéma par défaut.
+- **EXG-L13-18** — Vertica ne distingue pas les majuscules des minuscules : un schéma ou une table tapé avec une autre casse que celle du catalogue (`ventes.clients` pour `Ventes.Clients`) retrouve ses colonnes ; le message « Suggestions indisponibles » n'apparaît que si rien n'est trouvé.
 - **EXG-L13-10** — Les propositions n'apparaissent que dans une requête de lecture dont le texte analysé est cohérent ; tout échec (colonnes introuvables, erreur du serveur) est silencieux, comme le reste de l'auto-complétion, et n'empêche pas les autres propositions.
 
 ### Transverse
@@ -98,11 +101,17 @@ Tables : `clients(id INT, nom VARCHAR, pays VARCHAR, created_at TIMESTAMP)`, `co
 - **CA-L13-06** — Galata : saisie de `clients` dans un éditeur vide → entrée `SELECT * FROM …` en tête, acceptée au clavier ; saisie de `FROM clients JOIN commandes ` → condition `ON clients.id = commandes.client_id` proposée avec son motif.
 - **CA-L13-07** — Les libellés et l'aide existent en français et en anglais.
 
+- **CA-L13-16** — Fin de saisie : `"Ventes"."Clients" ` et `"Ventes" ` (guillemet fermant, espace) donnent une chaîne vide ; `public.cl`, `"Ventes".`, `"Ventes"."Cli`, `"Ven`, `a."B ""c".d` sont lus entiers (jest, EXG-L13-16).
+- **CA-L13-17** — `FROM "Ventes"."Clients" JOIN "Ventes"."Commandes" ` propose la condition de jointure, avec un schéma par défaut quelconque, sans « Objet introuvable » ; `JOIN "Ventes".` et `JOIN ventes.` listent les tables du schéma (jest, EXG-L13-16).
+- **CA-L13-18** — Table sans schéma à gauche du `JOIN`, ou jointe, située hors du schéma par défaut : la condition est proposée ; si la table est dans le schéma par défaut, elle y reste prioritaire (jest, EXG-L13-17).
+- **CA-L13-19** — `ventes.clients JOIN ventes.commandes` et `c.` sur un alias de `ventes.clients` retrouvent les colonnes malgré la casse (jest, EXG-L13-18).
+- **CA-L13-20** — Table inconnue partout : aucune proposition et la cause est donnée (jest, EXG-L13-18).
+
 ## Tests attendus
 
 | CA | Niveau | Vertica réel |
 |---|---|---|
-| CA-L13-01 à 05, 07 à 11 | jest | non |
+| CA-L13-01 à 05, 07 à 11, 16 à 20 | jest | non |
 | CA-L13-06, 10, 11 | e2e Galata (vrai serveur Jupyter, API simulée) | non |
 | Validation sur vos vraies tables | manuelle (`docs/A-TESTER.md`) | **oui** |
 

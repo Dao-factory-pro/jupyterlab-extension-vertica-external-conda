@@ -18,8 +18,13 @@ recherche, éditeur SQL, auto-complétion, génération de `SELECT`, aperçu, st
 - **Quoi** : les schémas (avec leur indicateur « système »), les tables et vues de chaque schéma, et les colonnes de chaque table et
   vue (nom, type, nullabilité, position). Sources : `v_catalog.schemata`, `tables`, `views`, `columns`, `view_columns`.
 - **Jamais dans le cache** : les projections (`v_monitor`) et la fiche d'objet (type, table temporaire, date de création), qui restent
-  des requêtes directes sur un seul objet. L'estimation de taille n'est faite que sur demande (P-15).
+  des requêtes directes sur un seul objet. Le nombre de lignes d'une table se lit par `SELECT COUNT(*)`, automatiquement (D-93).
 - Les schémas **système** sont chargés mais masqués par défaut (réglage `hideSystemSchemas`).
+- **Voir le cache** (lot 19, D-88) : menu ⋯ → *État du catalogue…* donne le statut, les dates, le nombre de schémas, de tables et vues, de
+  colonnes et la **taille estimée en mémoire (ko)**. La taille est calculée à la demande (`GET …/catalog?size=true`) ; c'est une estimation
+  des conteneurs du cache, pas la mémoire exacte du processus.
+- **Stockage compact** (lot 20, D-90) : les colonnes sont gardées par table, en colonnes, avec les chaînes partagées (≈ 24 Mo au lieu de
+  300 Mo pour 1 million de colonnes, mesure hors Vertica) ; la requête reste unique et ses lignes sont lues par paquets de 20 000.
 
 ## Quand le cache se remplit
 
@@ -27,9 +32,10 @@ recherche, éditeur SQL, auto-complétion, génération de `SELECT`, aperçu, st
 |---|---|
 | Démarrage du serveur | le cache est **vide** |
 | Premier besoin d'une connexion (ouvrir l'arbre, chercher, compléter…) | lecture des **schémas, tables et vues** ; l'appelant attend |
-| En même temps | lecture des **colonnes de tout le catalogue**, **en arrière-plan** (l'appelant n'attend pas) |
-| Besoin des colonnes d'un schéma avant la fin | lecture des colonnes **de ce schéma seulement**, tout de suite |
-| 24 heures après la lecture | l'entrée est **périmée** ; au prochain accès, tout est relu |
+| Ouverture d'un schéma (liste de ses objets) | lecture des colonnes **de ce schéma seulement**, **en arrière-plan** (lot 21, D-92) ; les colonnes d'un autre schéma ne sont jamais lues tant qu'il n'est pas ouvert |
+| Besoin des colonnes d'un schéma (table dépliée, recherche dans ce schéma) | lecture de ce schéma tout de suite s'il n'est pas déjà chargé |
+| Actualisation complète ou expiration (24 h) | objets relus, colonnes relues **pour les seuls schémas qui étaient chargés** |
+| 24 heures après la lecture | l'entrée est **périmée** ; au prochain accès, les objets sont relus (et les colonnes du même périmètre) |
 | Erreur de lecture des objets | l'entrée est jetée ; le prochain appel **réessaie** |
 
 La vérification des 24 heures se fait **au moment de l'accès** : il n'y a pas de minuterie.

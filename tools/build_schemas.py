@@ -534,8 +534,8 @@ def cache_cycle() -> Svg:
         110,
         170,
         70,
-        "Colonnes en cours",
-        ["en arrière-plan, et par", "schéma à la demande"],
+        "Colonnes du schéma",
+        ["lues à l'ouverture d'un", "schéma, jamais en bloc"],
         "amber",
     )
     s.box(870, 110, 110, 70, "Prêt", ["valable 24 h"], "green")

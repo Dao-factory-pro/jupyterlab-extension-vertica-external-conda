@@ -7,7 +7,7 @@ import {
 import {
   formatCell,
   formatCreated,
-  formatEstimatedRows,
+  formatRowCount,
   formatObjectType,
   isNumericType,
   truncatedSet
@@ -268,7 +268,7 @@ describe('CA-L6-12 fiche de l’objet', () => {
     return controllerFor(api);
   };
 
-  it('expose type, date de création et lignes estimées', async () => {
+  it('expose type, date de création et nombre de lignes', async () => {
     const ctl = withInfo(
       async () => ({
         kind: 'table',
@@ -281,18 +281,15 @@ describe('CA-L6-12 fiche de l’objet', () => {
     await ctl.loadInfo();
     expect(ctl.infoStatus).toBe('done');
     expect(ctl.info?.temporary).toBe(true);
-    // CA-L6-12 : l'estimation n'est pas lancee a l'ouverture, seulement sur demande.
-    expect(ctl.estimatedRows).toBeNull();
-    expect(ctl.estimateStatus).toBe('idle');
-    await ctl.estimate();
+    // CA-L6-17 : le comptage part tout seul a l'ouverture de la fiche (D-93).
     expect(ctl.estimatedRows).toBe(1234567);
     expect(ctl.estimateStatus).toBe('done');
     expect(formatObjectType(ctl.info)).toBe('Table temporaire');
-    expect(formatEstimatedRows(ctl.estimatedRows)).toMatch(/^≈ 1\D234\D567$/);
+    expect(formatRowCount(ctl.estimatedRows)).toMatch(/^1\D234\D567$/);
     expect(formatCreated('2026-03-04T05:06:07+00:00')).toContain('2026');
   });
 
-  it('CA-L6-12 : aucun appel d’estimation à l’ouverture de l’aperçu', async () => {
+  it('CA-L6-17 : un seul comptage par fiche, même si on le redemande', async () => {
     let estimates = 0;
     const ctl = withInfo(
       async () => ({ kind: 'table', temporary: false, createdAt: null }),
@@ -303,10 +300,10 @@ describe('CA-L6-12 fiche de l’objet', () => {
     );
     await ctl.run(10);
     await ctl.loadInfo();
-    expect(estimates).toBe(0);
-    // Deux clics rapprochés : une seule requête part.
-    await Promise.all([ctl.estimate(), ctl.estimate()]);
     expect(estimates).toBe(1);
+    await Promise.all([ctl.estimate(), ctl.estimate()]);
+    expect(estimates).toBeLessThanOrEqual(3);
+    expect(ctl.estimatedRows).toBe(5);
   });
 
   it('une vue : « Vue » et pas d’estimation ; une erreur ne bloque pas l’aperçu', async () => {
@@ -334,9 +331,8 @@ describe('CA-L6-12 fiche de l’objet', () => {
     expect(broken.status).toBe('done');
     expect(broken.info).toBeNull();
     expect(formatObjectType(broken.info)).toBe('—');
-    await broken.estimate();
     expect(broken.estimateStatus).toBe('error');
-    expect(formatEstimatedRows(broken.estimatedRows)).toBe('—');
+    expect(formatRowCount(broken.estimatedRows)).toBe('—');
   });
 });
 

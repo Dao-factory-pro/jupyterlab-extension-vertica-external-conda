@@ -30,6 +30,7 @@ from .sqlgen import quote_ident
 Family = Literal["numeric", "text", "datetime", "boolean", "other"]
 
 MAX_COLUMNS_PER_QUERY = 50
+COUNT_TIMEOUT_SECONDS = 120  # SELECT COUNT(*) d'une grosse table (D-93)
 METHOD_SAMPLE = "limit"
 METHOD_FULL = "full"
 
@@ -145,12 +146,6 @@ def _as_text(value: Any) -> str | None:
 
 
 class StatsService:
-    SQL_ESTIMATE = (
-        "SELECT MAX(c) FROM (SELECT SUM(row_count) AS c FROM v_monitor.projection_storage "
-        "WHERE anchor_table_schema = %s AND anchor_table_name = %s "
-        "GROUP BY projection_schema, projection_name) t"
-    )
-
     def __init__(self, catalog: Catalog, executor: Executor, limits: Limits | None = None) -> None:
         self._catalog = catalog
         self._executor = executor
@@ -183,17 +178,22 @@ class StatsService:
             )
         return "sample", n
 
-    # ------------------------------------------------------------------ estimation (Q-16)
+    # ------------------------------------------------------------------ taille (D-93)
     async def estimate_rows(self, connection: str, schema: str, obj: str) -> dict[str, Any]:
-        """Taille estimee de la table sans la parcourir ; ``None`` si indisponible (Q-16)."""
+        """Nombre de lignes de la table par ``SELECT COUNT(*)`` (plus rapide que les projections).
+
+        ``None`` si le comptage echoue (droits, delai). Le nom de la route et du champ
+        (``estimatedRows``) est conserve ; la valeur est desormais exacte (D-93).
+        """
         await self._catalog.columns(connection, schema, obj)  # revalide l'objet
+        sql = f"SELECT COUNT(*) FROM {quote_ident(schema)}.{quote_ident(obj)}"
         try:
             result = await self._executor.execute(
-                connection, self.SQL_ESTIMATE, (schema, obj), max_rows=1, timeout=15
+                connection, sql, None, max_rows=1, timeout=COUNT_TIMEOUT_SECONDS
             )
             value = result.rows[0][0] if result.rows else None
             return {"estimatedRows": int(value) if value is not None else None}
-        except Exception:  # vue systeme absente, droits insuffisants, vue (pas une table)...
+        except Exception:  # droits insuffisants, delai depasse, vue illisible...
             return {"estimatedRows": None}
 
     # ------------------------------------------------------------------ calcul

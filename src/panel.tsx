@@ -1,6 +1,8 @@
 import { ReactWidget } from '@jupyterlab/ui-components';
 import * as React from 'react';
 
+import type { ICatalogStatus } from './api';
+import { detailRows } from './catalog-details';
 import { ErrorBlock } from './errors';
 import { HelpButton } from './help';
 import { verticaIcon } from './icon';
@@ -117,6 +119,10 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
                 onSelect: () => model.collapseAll()
               },
               {
+                label: labels.catalogDetailsMenu,
+                onSelect: () => void model.openCatalogDetails()
+              },
+              {
                 label: labels.reconnect,
                 title: labels.reconnectHint,
                 onSelect: () => void model.reconnect(null)
@@ -176,6 +182,9 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
       )}
 
       {hasConnection && <CatalogLine model={model} />}
+      {hasConnection && model.catalogDetails.open && (
+        <CatalogDetails model={model} />
+      )}
       {hasConnection && <Search model={model} />}
       {hasConnection && model.filterText.trim() !== '' && (
         <div className="jp-VerticaExplorer-treeHint">
@@ -234,10 +243,7 @@ function CatalogLine(props: { model: TreeModel }): JSX.Element {
         status.loadedAt !== null
           ? `${labels.catalogUpdated} ${new Date(status.loadedAt * 1000).toLocaleTimeString()}`
           : '';
-      const counts = status.counts
-        ? ` · ${status.counts.objects.toLocaleString()} objets, ${status.counts.columns.toLocaleString()} colonnes`
-        : '';
-      text = `${labels.catalogReady} · ${when}${counts}`;
+      text = `${labels.catalogReady} · ${when}`;
     }
   }
   if (text === '') {
@@ -250,6 +256,84 @@ function CatalogLine(props: { model: TreeModel }): JSX.Element {
       aria-live="polite"
     >
       {text}
+    </div>
+  );
+}
+
+/** Libelle du statut du cache (ligne d'etat et menu d'etat). */
+function catalogStatusText(status: ICatalogStatus): string {
+  switch (status.status) {
+    case 'absent':
+      return labels.catalogAbsent;
+    case 'loading':
+      return labels.catalogLoading;
+    case 'objects':
+      return labels.catalogObjects;
+    case 'error':
+      return labels.catalogError;
+    default:
+      return labels.catalogReady;
+  }
+}
+
+/**
+ * Menu « Etat du catalogue » (lot 19, D-88) : statut, dates, effectifs et taille estimee en ko.
+ * Ces informations ne sont plus dans la ligne d'etat du panneau.
+ */
+function CatalogDetails(props: { model: TreeModel }): JSX.Element {
+  const { model } = props;
+  const { status, loading, error } = model.catalogDetails;
+  const rows = status
+    ? detailRows(status, catalogStatusText(status), {
+        status: labels.catalogDetailsStatus,
+        loaded: labels.catalogDetailsLoaded,
+        expires: labels.catalogDetailsExpires,
+        schemas: labels.catalogDetailsSchemas,
+        objects: labels.catalogDetailsObjects,
+        columns: labels.catalogDetailsColumns,
+        columnsSchemas: labels.catalogDetailsColumnsSchemas,
+        none: labels.catalogDetailsNone,
+        size: labels.catalogDetailsSize,
+        unit: labels.catalogDetailsUnit,
+        measuring: labels.catalogDetailsMeasuring
+      })
+    : [];
+  return (
+    <div
+      className="jp-VerticaExplorer-catalogDetails"
+      role="region"
+      aria-label={labels.catalogDetailsTitle}
+    >
+      <div className="jp-VerticaExplorer-catalogDetailsHead">
+        <strong>{labels.catalogDetailsTitle}</strong>
+        <button
+          type="button"
+          className="jp-VerticaExplorer-btn"
+          title={labels.catalogDetailsClose}
+          aria-label={labels.catalogDetailsClose}
+          onClick={() => model.closeCatalogDetails()}
+        >
+          ✕
+        </button>
+      </div>
+      {loading && status === null && (
+        <div role="status">{labels.catalogDetailsMeasuring}</div>
+      )}
+      {error && (
+        <div className="jp-VerticaExplorer-error" role="alert">
+          {labels.errorPrefix} : {error.message}
+        </div>
+      )}
+      {rows.length > 0 && (
+        <dl className="jp-VerticaExplorer-catalogDetailsList">
+          {rows.map(row => (
+            <React.Fragment key={row.label}>
+              <dt>{row.label}</dt>
+              <dd>{row.value}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

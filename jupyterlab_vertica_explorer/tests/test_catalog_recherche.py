@@ -61,7 +61,7 @@ DONNEES_COLONNES = CatalogueData(
 
 async def test_CA_L2_16_recherche_de_colonnes_tables_et_vues():
     cat, _ = make_catalog(catalogue=DONNEES_COLONNES)
-    res = await cat.search_columns("c", "nom", limit=200)
+    res = await cat.search_columns("c", "nom", limit=200, schema="public")
     assert res["items"][0] == {
         "schema": "public",
         "object": "clients",

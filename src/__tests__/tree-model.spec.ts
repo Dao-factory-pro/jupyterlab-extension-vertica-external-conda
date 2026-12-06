@@ -101,8 +101,18 @@ class FakeApi implements IExplorerApi {
   async refreshSchemaCatalog(): Promise<any> {
     return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
   }
-  async getCatalogStatus(): Promise<any> {
-    return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
+  statusCalls: boolean[] = [];
+  cachedSchemas: string[] = [];
+  async getCatalogStatus(_c?: string, withSize = false): Promise<any> {
+    this.statusCalls.push(withSize);
+    return {
+      status: 'ready',
+      loadedAt: null,
+      expiresAt: null,
+      counts: null,
+      columnsSchemas: this.cachedSchemas,
+      ...(withSize ? { sizeBytes: 4096 } : {})
+    };
   }
   async refreshCatalog(c: string): Promise<any> {
     this.calls.push(`catalog:${c}`);
@@ -782,5 +792,40 @@ describe('CA-L3-19 actualisation complète (P-01, P-02)', () => {
     expect(model.rootStatus).toBe('error');
     await model.refreshAll();
     expect(model.rootStatus).toBe('loaded');
+  });
+});
+
+describe('CA-L19-08 menu État du catalogue', () => {
+  it('s’ouvre en demandant la taille, se ferme, et se ferme au changement de connexion', async () => {
+    const { api, model } = make();
+    await model.init();
+    await model.setConnection('prod');
+    expect(model.catalogDetails.open).toBe(false);
+    api.statusCalls.length = 0;
+    await model.openCatalogDetails();
+    expect(api.statusCalls).toEqual([true]);
+    expect(model.catalogDetails.open).toBe(true);
+    expect(model.catalogDetails.status?.sizeBytes).toBe(4096);
+    model.closeCatalogDetails();
+    expect(model.catalogDetails.open).toBe(false);
+    await model.openCatalogDetails();
+    await model.setConnection('dev');
+    expect(model.catalogDetails.open).toBe(false);
+  });
+});
+
+describe('CA-L21-05 voyant des schémas aux colonnes en cache', () => {
+  it('suit la liste du statut et se met à jour à l’ouverture d’un schéma', async () => {
+    const { api, model } = make();
+    await model.init();
+    await model.setConnection('prod');
+    expect(model.columnsCached('public')).toBe(false);
+    api.cachedSchemas = ['public'];
+    api.statusCalls.length = 0;
+    await model.expand('s:public');
+    await model.loadCatalogStatus();
+    expect(api.statusCalls.length).toBeGreaterThan(0);
+    expect(model.columnsCached('public')).toBe(true);
+    expect(model.columnsCached('ventes')).toBe(false);
   });
 });

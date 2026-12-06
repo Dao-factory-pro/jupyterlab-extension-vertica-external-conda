@@ -231,6 +231,17 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   text-overflow: ellipsis;
 }
 
+/* Voyant : les colonnes du schema sont dans le cache (lot 21). */
+.jp-VerticaExplorer-cachedDot {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: var(--jp-success-color1);
+}
+
 .jp-VerticaExplorer-secondary {
   margin-left: 6px;
   overflow: hidden;
@@ -1081,13 +1092,37 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   margin: 4px 0;
 }
 
-/* Bouton « Estimer le nombre de lignes » de la fiche de l'objet (P-15). */
-.jp-VerticaExplorer-estimateButton {
-  margin-left: 8px;
-  padding: 2px 8px;
+/* Menu « Etat du catalogue » (lot 19, D-88). Couleurs : variables de theme uniquement. */
+.jp-VerticaExplorer-catalogDetails {
+  margin: 2px 8px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--jp-border-color2);
+  border-radius: 3px;
   font-size: var(--jp-ui-font-size1);
-  cursor: pointer;
+  color: var(--jp-ui-font-color1);
+  background: var(--jp-layout-color1);
 }
-.jp-VerticaExplorer-estimateButton:disabled {
-  cursor: progress;
+
+.jp-VerticaExplorer-catalogDetailsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.jp-VerticaExplorer-catalogDetailsList {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 12px;
+  margin: 0;
+}
+
+.jp-VerticaExplorer-catalogDetailsList dt {
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-catalogDetailsList dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }

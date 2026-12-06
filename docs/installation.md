@@ -1,7 +1,7 @@
 # Installation et utilisation
 
 Cette page explique comment installer **jupyterlab-vertica-explorer** à partir d'une *release*, sans compiler quoi que ce soit : le
-paquet conda contient déjà le frontend compilé. Elle décrit aussi la connexion, l'authentification, les réglages et le dépannage.
+paquet (« wheel ») contient déjà le frontend compilé. Elle décrit aussi la connexion, l'authentification, les réglages et le dépannage.
 Vue d'ensemble : [synthèse](synthese.md).
 
 ## Prérequis
@@ -24,12 +24,15 @@ cible (B9).
 
 ## 1. Télécharger la release
 
-Récupérer le paquet auprès de la personne qui vous a transmis cette copie, ou le construire avec `make package` (voir [RELEASE.md](../RELEASE.md)) :
+Sur la page **Releases** du dépôt, télécharger depuis la dernière version :
 
-- `jupyterlab_vertica_explorer-X.Y.Z-py_0.conda` — **le paquet à installer** ;
-- `SHA256SUMS.txt` — les empreintes pour vérifier les fichiers.
+- `jupyterlab_vertica_explorer-X.Y.Z-py3-none-any.whl` — **le paquet à installer** ;
+- `jupyterlab_vertica_explorer-X.Y.Z.tar.gz` — les sources (inutile pour installer) ;
+- `SHA256SUMS.txt` — les empreintes pour vérifier les fichiers ;
+- le wheel « tout compris » (sans Internet) : voir [paquet hors ligne](paquet-hors-ligne.md).
 
-Le dépôt étant privé, le téléchargement se fait dans le navigateur (connecté au dépôt).
+Le dépôt étant privé, le téléchargement se fait dans le navigateur (connecté au dépôt) ; un `pip install` direct depuis l'URL de la
+release ne fonctionne pas sans jeton d'accès.
 
 Vérification (facultative, conseillée) :
 
@@ -39,14 +42,15 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 
 ## 2. Installer
 
-Dans l'environnement conda qui lance JupyterLab :
+Dans l'environnement qui lance JupyterLab :
 
 ```bash
-conda install ./jupyterlab_vertica_explorer-X.Y.Z-py_0.conda
+pip install ./jupyterlab_vertica_explorer-X.Y.Z-py3-none-any.whl
 ```
 
-Les dépendances (`jupyter_server`, `vertica-python`, JupyterLab) viennent des canaux conda déjà configurés. Sur une machine sans accès
-à Internet, voir [installation hors ligne](paquet-hors-ligne.md) (procédure à valider, B19).
+Si `vertica-python` est déjà installé par conda, pip le reconnaît et ne télécharge rien. Sur une machine sans accès à Internet, copier le
+fichier `.whl` sur la machine puis lancer la même commande (avec `--no-deps` si les dépendances sont déjà présentes) ; ou utiliser le
+[wheel « tout compris »](paquet-hors-ligne.md).
 
 ## 3. Vérifier
 
@@ -114,7 +118,7 @@ Ensuite, l'extension demande à Vertica ce qu'il exige (sans envoyer le mot de p
 essai par méthode** : schéma dans la [synthèse](synthese.md#3-se-connecter).
 
 Prérequis Kerberos : fichier `krb5.conf` lisible (`/etc/krb5.conf`, ou `KRB5_CONFIG`), module Python `kerberos` (dans
-`environment.yml` ; non déclaré par le paquet, à installer dans l'environnement), commandes `kinit` et `klist`. Sans eux, seul le mot de passe (LDAP) est essayé.
+`environment.yml`, **absent** du wheel « tout compris »), commandes `kinit` et `klist`. Sans eux, seul le mot de passe (LDAP) est essayé.
 Le domaine vient de `KERBEROS_DEFAULT_REALM`, sinon du `default_realm` de `krb5.conf` ; un login contenant `@` est pris tel quel.
 
 Diagnostic, sans mot de passe : `python tools/diagnose_auth.py CONNEXION [LOGIN]`. Les variables sont dans le tableau « Réglages ».
@@ -194,10 +198,26 @@ donc dans un fichier du serveur : « Effacer l'historique » le supprime (voir [
 - Toute requête de données est bornée en lignes et en temps, et annulable.
 - **Aucune connexion vers Internet** : le serveur refuse les adresses publiques. Limites : [sécurité réseau](securite-reseau.md).
 
+## Construire avec un registre npm interne
+
+Si `jlpm install` répond « no candidates found », votre registre interne n'a pas une version demandée par `package.json`.
+Sans toucher au dépôt :
+
+1. Lancez `python tools/aligner_package_json.py` (option `--registry <adresse>` si le registre n'est pas déjà dans la configuration Yarn
+   de votre poste). Le script demande à Yarn les versions publiées sur votre registre et liste, pour chaque dépendance directe, `ok`,
+   `A CHANGER -> <plage>` ou `ABSENT`.
+2. `python tools/aligner_package_json.py --ecrire /chemin/package.interne.json` écrit une **copie** alignée ; copiez-la sur `package.json`
+   **dans une branche locale** (ne la poussez pas), puis `jlpm install`.
+3. `@bokeh/bokehjs` doit rester égal au paquet Python `bokeh` (`pyproject.toml`) ; les `@jupyterlab/*` et `@lumino/*` restent dans la série
+   de JupyterLab 4. Le script le rappelle.
+
+Le script ne contacte rien lui-même : l'authentification et les certificats sont ceux que Yarn utilise déjà (`~/.yarnrc.yml`,
+`YARN_NPM_AUTH_TOKEN`, `NODE_EXTRA_CA_CERTS`). Voir D-94.
+
 ## Mettre à jour
 
 ```bash
-conda install ./jupyterlab_vertica_explorer-X.Y.Z-py_0.conda
+pip install --upgrade ./jupyterlab_vertica_explorer-X.Y.Z-py3-none-any.whl
 ```
 
 puis redémarrer JupyterLab (le cache du catalogue repart alors à vide).
@@ -205,7 +225,7 @@ puis redémarrer JupyterLab (le cache du catalogue repart alors à vide).
 ## Désinstaller
 
 ```bash
-conda remove jupyterlab_vertica_explorer
+pip uninstall jupyterlab_vertica_explorer
 ```
 
 puis redémarrer JupyterLab.

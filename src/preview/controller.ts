@@ -57,7 +57,7 @@ export class PreviewController {
   info: IObjectInfo | null = null;
   estimatedRows: number | null = null;
   infoStatus: 'idle' | 'loading' | 'done' = 'idle';
-  /** Estimation des lignes, demandee par l'utilisateur seulement (P-15, D-71). */
+  /** Comptage des lignes, lance a l'ouverture de la fiche (D-93). */
   estimateStatus: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   /** Lignes suivantes : chargement en cours, erreur du dernier paquet, fin des donnees. */
   loadingMore = false;
@@ -102,8 +102,6 @@ export class PreviewController {
         return null;
       }
     };
-    // Pas d'estimation ici : elle interroge v_monitor.projection_storage, lent
-    // sur un gros Vertica. Elle part seulement sur clic (estimateRows, P-15).
     const info = await safe(() =>
       this._options.api.objectInfo(connection, schema, object)
     );
@@ -113,9 +111,11 @@ export class PreviewController {
     this.info = info;
     this.infoStatus = 'done';
     this._emit();
+    // Taille de la table : SELECT COUNT(*) lance automatiquement (D-93), sauf pour une vue.
+    await this.estimate();
   }
 
-  /** Estimation du nombre de lignes, sur demande de l'utilisateur (EXG-L6-11). */
+  /** Nombre de lignes de la table (SELECT COUNT(*), automatique, EXG-L6-11, D-93). */
   async estimate(): Promise<void> {
     if (this.estimateStatus === 'loading') {
       return;

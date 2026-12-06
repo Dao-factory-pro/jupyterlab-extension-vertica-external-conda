@@ -372,6 +372,21 @@ async def test_estimation_disponible():
     assert await svc.estimate_rows("c", "public", "t") == {"estimatedRows": 1234567}
 
 
+async def test_CA_L6_17_la_taille_se_lit_par_select_count_sans_projection():
+    """CA-L6-17 : SELECT COUNT(*) sur la table citee, jamais les projections (D-93)."""
+    svc, db = service(TABLE)
+    seen: list[str] = []
+
+    async def execute(connection, sql, params=None, **kw):
+        seen.append(sql)
+        return ExecutionResult("x", [], [(42,)], truncated=False)
+
+    db.execute = execute  # type: ignore[method-assign]
+    assert await svc.estimate_rows("c", "public", "t") == {"estimatedRows": 42}
+    assert seen == ['SELECT COUNT(*) FROM "public"."t"']
+    assert "projection" not in seen[0].lower()
+
+
 # ------------------------------------------------------------------ API
 @pytest.fixture
 def api(jp_web_app):

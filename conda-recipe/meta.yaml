@@ -1,7 +1,8 @@
-# Paquet conda de l'extension (D-C1). Construit par conda-build, sans pip hors de la recette.
-# La version doit rester égale à package.json (vérifiée par tests/test_conda_only.py).
+# Paquet conda de l'extension. Construit par conda-build ; le wheel se construit à côté (make wheel).
+# Décision D-95 : une seule source de métadonnées (pyproject.toml, package.json), deux emballages.
+# La version doit rester égale à package.json (tests/test_double_build.py).
 {% set name = "jupyterlab_vertica_explorer" %}
-{% set version = "0.6.1" %}
+{% set version = "0.7.3" %}
 
 package:
   name: {{ name }}
@@ -18,28 +19,26 @@ build:
   script: |
     rm -rf jupyterlab_vertica_explorer/labextension jupyterlab_vertica_explorer/_version.py
     {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
-  entry_points: []
   # Variables lues par jlpm (build du frontend) : registre npm interne, jeton, certificat d'entreprise.
-  # Elles viennent de l'environnement du conteneur (Taskfile) ; aucune valeur n'est écrite dans ce fichier.
+  # Elles viennent de l'environnement de la machine de build ; aucune valeur n'est écrite dans ce fichier.
   script_env:
     - YARN_NPM_REGISTRY_SERVER
     - YARN_NPM_AUTH_TOKEN
     - YARN_NPM_AUTH_IDENT
     - NODE_EXTRA_CA_CERTS
+  entry_points: []
 
-# Plages de version des dépendances (vérifiées sur l'index conda-forge, décembre 2026).
-# Borne de MAJEURE quand le projet suit semver (1.x, 2.x, 4.x) ; pour les 0.x, où une évolution mineure peut casser,
-# la borne porte sur la mineure. Les bornes reprennent celles de pyproject.toml.
-# bokeh n'est pas listé : il n'existe que sur la branche dataviz, qui a sa propre recette (==3.10.2).
+# Plages de version : borne de majeure quand le projet suit semver ; pour les 0.x, borne mineure.
+# Les bornes de build et de run reprennent celles de pyproject.toml (test_double_build.py les compare).
 requirements:
   host:
     - python >=3.12,<4
     - pip
     - hatchling >=1.5,<2
-    - hatch-nodejs-version >=0.3.2,<0.4        # 0.x : borne mineure
-    - hatch-jupyter-builder >=0.5,<0.11        # 0.x : borne mineure (API npm_builder vérifiée sur 0.5.3 et 0.10.0)
-    - jupyter-builder >=1.2,<2                 # exigé par [build-system] de pyproject.toml ; absent jusqu'ici
-    - nodejs >=22.12,<23                       # jlpm ; la branche 22 est disponible sur conda-forge
+    - hatch-nodejs-version >=0.3.2,<0.4
+    - hatch-jupyter-builder >=0.5,<0.11
+    - jupyter-builder >=1.2,<2
+    - nodejs >=22.12,<23
     - jupyterlab >=4.2,<5
   run:
     - python >=3.12,<4

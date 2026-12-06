@@ -92,7 +92,7 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 4 | Copie et insertion de noms | [lot 4](../specs/lot-04-copie-insertion.md) | validé ; nouvelle règle d'insertion à valider (B28) |
 | 5 | Génération de `SELECT` | [lot 5](../specs/lot-05-generation-select.md) | validé |
 | 6 | Prévisualisation | [lot 6](../specs/lot-06-previsualisation.md) | validé |
-| 7 | Statistiques | [lot 7](../specs/lot-07-statistiques.md) | validé ; estimation à la demande à valider (B29) |
+| 7 | Statistiques | [lot 7](../specs/lot-07-statistiques.md) | validé ; comptage automatique à valider (B29) |
 | 8 | Éditeur SQL | [lot 8](../specs/lot-08-editeur-sql.md) | livré ; écriture confirmée à valider (B13) |
 | 9 | Fichiers SQL, export CSV, historique | [lot 9](../specs/lot-09-fichiers-historique.md) | livré ; à valider (B16) |
 | 10 | Zones cliquables, libellés, filtres de fichiers | [lot 10](../specs/lot-10-ergonomie-fichiers.md) | livré ; à valider à l'écran (B18) |
@@ -100,6 +100,10 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 12 | Audit UX | [lot 12](../specs/lot-12-audit-ux.md) | livré ; à valider à l'écran (B21) |
 | 13 | Auto-complétion : `SELECT *`, jointures | [lot 13](../specs/lot-13-completion-select-jointures.md) | livré ; à valider (B22) |
 | 14 | Authentification Kerberos et LDAP | [lot 14](../specs/lot-14-authentification-kerberos-ldap.md) | livré par simulation ; à valider (B23) |
+| 18 | Exécutions longues en arrière-plan | [lot 18](../specs/lot-18-execution-asynchrone.md) | livré ; à valider derrière le proxy (B39) |
+| 19 | Menu « État du catalogue » et taille du cache | [lot 19](../specs/lot-19-menu-etat-catalogue.md) | livré ; à valider à l'écran (B40) |
+| 20 | Stockage compact du cache du catalogue | [lot 20](../specs/lot-20-stockage-compact-catalogue.md) | livré ; gain à mesurer (B42) |
+| 21 | Colonnes chargées par schéma, voyant, périmètre conservé | [lot 21](../specs/lot-21-colonnes-par-schema.md) | livré ; à valider (B44) |
 
 « Validé » = joué sur un Vertica réel ou à l'écran par l'utilisateur. Le modèle d'une fiche : [modèle de lot](../specs/_modele-lot.md).
 
@@ -128,7 +132,7 @@ Ce qui n'est **pas** établi aujourd'hui, et où c'est suivi :
 | Point | Pourquoi c'est flou | Suivi |
 |---|---|---|
 | Durée et mémoire du chargement de ≈ 100 000 colonnes | jamais mesurées sur le Vertica réel | B25, B26, [Q-28](questions-ouvertes.md) |
-| Lecture des colonnes d'un schéma pendant le chargement global | elles partagent la voie du catalogue : le schéma demandé peut attendre la lecture globale (les requêtes de l'utilisateur, elles, ne sont plus retardées) | [Q-28](questions-ouvertes.md), B25, B34 |
+| Colonnes jamais chargées pour tout le catalogue | seuls les schémas ouverts le sont (lot 21, D-92) ; la recherche de colonnes « partout » ne porte que sur eux | B44 |
 | Perte d'auto-complétion « sans explication » | cause exacte non reproduite ; une explication s'affiche désormais | [P-20](problemes-interface.md), B22 |
 | Réponse réelle de Vertica à la sonde d'authentification | simulée ; en cas de doute, Kerberos puis LDAP | B23 |
 | Authentification d'entreprise (Kerberos, OAuth) via le fichier de connexions | jamais jouée en réel | B7 |

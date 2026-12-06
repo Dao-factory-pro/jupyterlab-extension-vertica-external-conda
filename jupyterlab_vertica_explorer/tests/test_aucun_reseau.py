@@ -35,7 +35,11 @@ TELECHARGEMENT = re.compile(r"\"download\"")
 
 # Exceptions connues, par fichier : outils de construction executes hors poste, non livres dans le
 # paquet de l'extension (voir docs/securite-reseau.md). Ne pas elargir sans decision documentee.
-EXCEPTIONS: dict[str, list[re.Pattern[str]]] = {}  # aucune depuis D-C1 (plus d'outil de wheel)
+EXCEPTIONS: dict[str, list[re.Pattern[str]]] = {
+    "tools/build_fat_wheel.py": [
+        TELECHARGEMENT
+    ],  # outil de construction : pip download, hors poste
+}
 
 
 def _fichiers() -> list[pathlib.Path]:

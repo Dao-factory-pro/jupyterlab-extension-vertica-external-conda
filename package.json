@@ -1,6 +1,6 @@
 {
     "name": "jupyterlab-vertica-explorer",
-    "version": "0.6.1",
+    "version": "0.7.3",
     "description": "Panneau JupyterLab pour explorer une base Vertica",
     "keywords": [
         "jupyter",
