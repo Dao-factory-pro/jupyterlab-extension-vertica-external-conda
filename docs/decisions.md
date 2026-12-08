@@ -589,3 +589,9 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   `docs/installation.md` et de la note de release, et le job de test CI en 3.11 (passé en 3.12). `mypy` est désormais
   configuré en `python_version = "3.12"`, ce qui lève l'erreur de stubs numpy relevée avec 3.11. Les autres
   environnements (wheel « tout compris » en 3.14) ne changent pas.
+- **D-97** — 2026-12-08 — **Build conda de référence, wheel conservé** (demande de l'utilisateur) : chaque release publie le
+  paquet conda (`conda-recipe/`, construit et testé dans un environnement conda vierge par `release.yml`) **et** les wheels
+  (extension seule et « tout compris »), avec `SHA256SUMS.txt`. `environment.yml` fige `conda` 26.9.4, `conda-build` 25.11.1 et
+  `python` < 3.14 : ce sont les versions avec lesquelles le build a réussi ; une version plus récente de `conda` échouait
+  (`No module named 'conda'` pendant la transaction de build, conda-pypi). Le build `make wheel` et `make package` restent
+  disponibles en local.

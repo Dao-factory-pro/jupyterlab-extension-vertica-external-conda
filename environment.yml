@@ -3,7 +3,7 @@
 # Les canaux sont déjà configurés dans l'environnement de l'entreprise : ne rien ajouter ici.
 name: jupyterlab-vertica-explorer
 dependencies:
-  - python >=3.12                # socle
+  - python >=3.12,<3.14          # socle ; < 3.14 : versions de conda ci-dessous testées ensemble
   - jupyterlab >=4.2,<5          # socle : application hôte
   - jupyter_server >=2.10        # socle : extension serveur (nom conda : underscore)
   - nodejs >=22.12               # socle : build frontend (jlpm) ; les outils de build exigent ^20.19 || >=22.12
@@ -18,7 +18,7 @@ dependencies:
   - ruff                         # qualité Python
   - mypy                         # qualité Python
   - pre-commit                   # qualité
-  - conda-build                  # build : paquet conda de l'extension (conda-recipe/)
-  - conda                        # build : requis par conda-build (la recette appelle conda)
+  - conda-build =25.11.1         # build : paquet conda de l'extension (make package)
+  - conda =26.9.4               # build : requis par conda-build (la recette appelle conda)
   - pykerberos                   # lot 14 : authentification Kerberos (module `kerberos`)
   - krb5                         # lot 14 : kinit / klist
