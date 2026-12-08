@@ -584,3 +584,8 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   reste dans la recette (`--no-deps --no-build-isolation`). Ajouts : `jupyter-builder` (exigé par le `[build-system]`, absent de la recette
   jusqu'ici) et `python-build` (wheel). `vertica-python` passe à `<2` et `hatch-jupyter-builder` à `<0.11` dans `pyproject.toml`. La
   recette du dépôt de développement est la source ; la copie externe (0.6.1) se synchronise par la procédure de son `AGENTS.md`.
+- **D-96** — 2026-12-08 — **Python 3.12 minimum** (décision de l'utilisateur) : `requires-python` passe à `>=3.12`, comme la
+  recette conda et `environment.yml` qui l'exigeaient déjà. Retirés : le classifier 3.11, le prérequis « 3.11 ou plus » de
+  `docs/installation.md` et de la note de release, et le job de test CI en 3.11 (passé en 3.12). `mypy` est désormais
+  configuré en `python_version = "3.12"`, ce qui lève l'erreur de stubs numpy relevée avec 3.11. Les autres
+  environnements (wheel « tout compris » en 3.14) ne changent pas.

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "jupyterlab_vertica_explorer"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 classifiers = [
     "Framework :: Jupyter",
     "Framework :: Jupyter :: JupyterLab",
@@ -14,7 +14,6 @@ classifiers = [
     "Framework :: Jupyter :: JupyterLab :: Extensions :: Prebuilt",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",
@@ -112,7 +111,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
 per-file-ignores = { "**/tests/**" = ["N802"], "tests/**" = ["N802"], "**/integration_fixtures.py" = ["E501"], "**/test_integration*.py" = ["E501"], "tools/build_schemas.py" = ["E501"] }
 
 [tool.mypy]
-python_version = "3.11"
+python_version = "3.12"
 strict = true
 ignore_missing_imports = true
 exclude = ["tests/", "/tests/"]

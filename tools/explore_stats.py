@@ -5,7 +5,6 @@ Usage : python tools/explore_stats.py CONNEXION SCHEMA TABLE [N]
 Lecture seule. Affiche (a coller dans docs/decisions.md) :
 - si des syntaxes d'echantillonnage de type TABLESAMPLE existent ;
 - le cout compare d'un parcours `LIMIT N` (methode retenue) et d'un parcours complet ;
-- le resultat de la requete d'estimation de taille (v_monitor.projection_storage).
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ import time
 from jupyterlab_vertica_explorer.connections import ConnectionManager
 from jupyterlab_vertica_explorer.execution import Executor
 from jupyterlab_vertica_explorer.sqlgen import quote_ident
-from jupyterlab_vertica_explorer.stats import StatsService
 
 CANDIDATES = [
     "SELECT COUNT(*) FROM {t} TABLESAMPLE(1)",
@@ -51,11 +49,6 @@ async def run(connection: str, schema: str, table: str, n: int) -> None:
         print(f"- échantillon LIMIT {n} : {value} lignes en {ms:.0f} ms")
         value, ms = await timed(ex, connection, f"SELECT COUNT(*) FROM {t}")
         print(f"- parcours complet : {value} lignes en {ms:.0f} ms")
-        print("\n### Estimation de taille sans parcours (Q-16)")
-        res = await ex.execute(
-            connection, StatsService.SQL_ESTIMATE, (schema, table), max_rows=1, timeout=30
-        )
-        print(f"- projection_storage : {res.rows[0][0]!r} (comparer au parcours complet ci-dessus)")
     finally:
         manager.close_all()
 

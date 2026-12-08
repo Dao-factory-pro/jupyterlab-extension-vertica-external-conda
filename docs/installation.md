@@ -8,7 +8,7 @@ Vue d'ensemble : [synthèse](synthese.md).
 
 | Élément | Version |
 |---|---|
-| Python | 3.11 ou plus |
+| Python | 3.12 ou plus |
 | JupyterLab | 4.2 ou plus, **< 5** |
 | `jupyter-server` | 2.13 ou plus, < 3 |
 | `vertica-python` | installé dans le même environnement (déclaré comme dépendance). **VerticaPy n'est pas nécessaire** (D-48) |
