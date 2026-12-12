@@ -3,6 +3,12 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.7.13 — 2026-12-12
+
+### Ajouté
+- **Boîte d'authentification automatique** (EXG-L3-18, D-119) : quand l'ouverture d'une connexion est refusée faute d'authentification
+  (ticket Kerberos absent ou expiré), la boîte de connexion s'ouvre d'elle-même, une seule fois ; annulée, elle ne revient pas.
+
 ## 0.7.12 — 2026-12-12
 
 ### Modifié

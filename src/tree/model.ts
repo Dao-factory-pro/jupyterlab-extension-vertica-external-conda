@@ -188,6 +188,8 @@ export class TreeModel extends Observable {
   pinned: string[] = [];
   /** Perimetre du filtre : tous les schemas ou les schemas epingles (EXG-L3-11). */
   perimeter: Perimeter = 'all';
+  /** Connexions dont la boite d'authentification a deja ete ouverte automatiquement (E-07). */
+  private readonly _autoAuth = new Set<string>();
   private _pins: Record<string, string[]> | null = null;
   /** Schema en cours de chargement complet (EXG-L3-12) et plafond atteint. */
   loadingAll: string | null = null;
@@ -290,6 +292,7 @@ export class TreeModel extends Observable {
 
   async setConnection(name: string): Promise<void> {
     this._epoch++;
+    this._autoAuth.delete(name);
     this.connection = name;
     this.nodes.clear();
     this.rootChildren = [];
@@ -551,8 +554,34 @@ export class TreeModel extends Observable {
       }
       this.rootStatus = 'error';
       this.rootError = toApiError(error);
+      this._emit();
+      this._autoSignIn(connection, epoch);
+      return;
     }
+    this._autoAuth.delete(connection);
     this._emit();
+  }
+
+  /**
+   * Connexion refusee faute d'authentification : la boite de connexion s'ouvre d'elle-meme, une seule fois
+   * par tentative d'ouverture (E-07, D-119). Annulee ou echouee, elle ne revient pas : « Se connecter » reste.
+   */
+  private _autoSignIn(connection: string, epoch: number): void {
+    if (
+      this.rootError?.code !== 'AUTH_FAILED' ||
+      !this._options.authenticate ||
+      this._autoAuth.has(connection)
+    ) {
+      return;
+    }
+    this._autoAuth.add(connection);
+    const authenticate = this._options.authenticate;
+    void (async () => {
+      if ((await authenticate(connection)) && this._current(epoch)) {
+        await this.retry(null);
+        void this.loadTicket();
+      }
+    })();
   }
 
   private _adoptSubtree(node: ITreeNode, from: Map<string, ITreeNode>): void {

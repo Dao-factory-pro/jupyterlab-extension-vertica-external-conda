@@ -437,6 +437,63 @@ describe('CA-L3-07 / CA-L3-08 erreurs', () => {
     expect(model.nodes.get('s:public')!.status).toBe('loaded');
   });
 
+  it('CA-L3-26 : une connexion refusée (AUTH_FAILED) ouvre la boîte d’authentification d’elle-même, une seule fois', async () => {
+    const asked: string[] = [];
+    const api = new FakeApi();
+    const { model } = make(api, {
+      authenticate: async (c: string) => {
+        asked.push(c);
+        return true;
+      }
+    });
+    api.failNext = apiError('AUTH_FAILED');
+    await model.setConnection('prod');
+    await new Promise(r => setTimeout(r, 20));
+    expect(asked).toEqual(['prod']);
+    expect(model.rootStatus).toBe('loaded'); // relu après l'authentification
+    // un nouvel échec plus tard rouvre la boîte (la précédente a réussi)
+    api.failNext = apiError('AUTH_FAILED');
+    await model.retry(null);
+    await new Promise(r => setTimeout(r, 20));
+    expect(asked).toEqual(['prod', 'prod']);
+  });
+
+  it('CA-L3-26 : boîte annulée ou échec persistant : pas de boucle, « Se connecter » reste', async () => {
+    const asked: string[] = [];
+    const api = new FakeApi();
+    const { model } = make(api, {
+      authenticate: async (c: string) => {
+        asked.push(c);
+        return false;
+      }
+    });
+    api.failNext = apiError('AUTH_FAILED');
+    await model.setConnection('prod');
+    await new Promise(r => setTimeout(r, 20));
+    expect(asked).toEqual(['prod']);
+    expect(model.rootStatus).toBe('error');
+    api.failNext = apiError('AUTH_FAILED');
+    await model.retry(null); // réessayer à la main ne rouvre pas la boîte
+    await new Promise(r => setTimeout(r, 20));
+    expect(asked).toEqual(['prod']);
+    expect(model.canAuthenticate).toBe(true);
+  });
+
+  it('CA-L3-26 : une autre erreur n’ouvre pas la boîte', async () => {
+    const asked: string[] = [];
+    const api = new FakeApi();
+    const { model } = make(api, {
+      authenticate: async (c: string) => {
+        asked.push(c);
+        return true;
+      }
+    });
+    api.failNext = apiError('QUERY_FAILED');
+    await model.setConnection('prod');
+    await new Promise(r => setTimeout(r, 20));
+    expect(asked).toEqual([]);
+  });
+
   it('S’authentifier annule : rien n’est relance', async () => {
     const { api, model } = make(new FakeApi(), {
       authenticate: async () => false
