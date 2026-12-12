@@ -153,17 +153,12 @@ test('CA-L3-08 : AUTH_FAILED propose Reconnecter (close puis rechargement)', asy
   expect(mock.calls).toContain('POST connections/prod/close');
 });
 
-async function limitTo(page: Page, label: string): Promise<void> {
+async function pin(page: Page, label: string, name: string): Promise<void> {
   await row(page, label).click({ button: 'right' });
-  await page
-    .getByRole('menuitem', {
-      name: 'Limiter le filtre à ce schéma',
-      exact: true
-    })
-    .click();
+  await page.getByRole('menuitem', { name, exact: true }).click();
 }
 
-test('CA-L3-12 à CA-L3-17 : portée par type et limitation du filtre à un schéma par le menu contextuel', async ({
+test('CA-L3-12 à CA-L3-17 : portée par type, schémas épinglés et périmètre du filtre', async ({
   page
 }) => {
   const mock = await mockApi(page);
@@ -171,16 +166,13 @@ test('CA-L3-12 à CA-L3-17 : portée par type et limitation du filtre à un sch�
   await page.getByLabel('Connexion', { exact: true }).selectOption('prod');
   const search = page.getByLabel('Rechercher dans l’arbre');
   const scope = page.getByLabel('Filtrer sur');
-  const indication = page.locator('.jp-VerticaExplorer-schemaScope');
-  const remove = page.getByRole('button', {
-    name: 'Retirer ce schéma du filtre'
-  });
-  // Par défaut : « (tous les schémas) » ; ni interrupteur, ni épinglage, ni liste « Limiter à ».
-  await expect(indication).toHaveText('Tous les schémas');
-  await expect(remove).toHaveCount(0);
-  await expect(page.getByRole('switch')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Épingler' })).toHaveCount(0);
-  await expect(page.getByLabel('Limiter à')).toHaveCount(0);
+  const perimeter = page.getByLabel('Schémas parcourus par le filtre');
+  // Par défaut : tous les schémas, sélecteur inactif, aucune section.
+  await expect(perimeter).toHaveValue('all');
+  await expect(perimeter).toBeDisabled();
+  await expect(page.locator('.jp-VerticaExplorer-sectionHeading')).toHaveCount(
+    0
+  );
   await expect(scope.locator('option')).toHaveText([
     'Tout',
     'Table',
@@ -189,44 +181,51 @@ test('CA-L3-12 à CA-L3-17 : portée par type et limitation du filtre à un sch�
     'Colonne'
   ]);
 
-  // Le double-clic n'a aucun effet sur le filtre.
+  // Le double-clic n'épingle rien.
   await row(page, 'public').dblclick();
-  await expect(indication).toHaveText('Tous les schémas');
-  // Menu contextuel d'un schéma : il apparaît à côté de « Filtrer sur », sans déplier le nœud.
-  await limitTo(page, 'public');
-  await expect(indication).toContainText('public');
-  await expect(indication).not.toContainText('tous les schémas');
-  await expect(remove).toBeVisible();
-  await expect(row(page, 'public')).toHaveAttribute('aria-expanded', 'false');
+  await expect(perimeter).toBeDisabled();
+  // Menu contextuel : « Épingler ce schéma » (sans déplier le nœud), section « Épinglés » en tête.
+  await pin(page, 'ventes', 'Épingler ce schéma');
+  await expect(page.getByText('Épinglés', { exact: true })).toBeVisible();
+  await expect(page.getByText('Autres schémas', { exact: true })).toBeVisible();
+  await expect(perimeter).toBeEnabled();
+  await expect(perimeter.locator('option')).toHaveText([
+    'Tous les schémas',
+    'Schémas épinglés (1)'
+  ]);
+  const schemas = page.locator('[data-node-type="schema"]');
+  await expect(schemas.first()).toHaveAttribute('data-node-id', 's:ventes');
 
-  await search.fill('vue');
-  await expect(row(page, 'vue_clients')).toBeVisible();
-  await expect(row(page, 'ventes')).toHaveCount(0); // seul le schéma public
+  // Périmètre « épinglés » : seul ventes est listé, même sans saisie.
+  await perimeter.selectOption('pinned');
+  await expect(row(page, 'ventes')).toBeVisible();
+  await expect(row(page, 'public')).toHaveCount(0);
 
-  // Un seul type : « Table » retire les vues.
+  // Un seul type : « Table » retire les vues (périmètre « tous »).
+  await perimeter.selectOption('all');
   await scope.selectOption('table');
   await search.fill('clients');
+  await row(page, 'public').click();
+  await row(page, 'public').press('ArrowRight');
   await expect(row(page, 'clients').first()).toBeVisible();
   await expect(row(page, 'vue_clients')).toHaveCount(0);
   await scope.selectOption('view');
   await expect(row(page, 'vue_clients')).toBeVisible();
 
-  // Colonne avec limitation : tables concernées, dépliées.
+  // Colonne avec périmètre « épinglés » : requête serveur par schéma épinglé.
+  await pin(page, 'public', 'Épingler ce schéma');
+  await perimeter.selectOption('pinned');
   await scope.selectOption('column');
   await search.fill('nom');
   await expect(row(page, 'varchar(80)')).toBeVisible();
   expect(mock.calls.some(c => c.includes('columns/search'))).toBe(true);
 
-  // Un autre schéma remplace le premier.
+  // Désépingler les deux schémas ramène à « tous » ; résultats globaux.
   await search.fill('');
-  await limitTo(page, 'ventes');
-  await expect(indication).toContainText('ventes');
-  await expect(indication).not.toContainText('public');
-
-  // La croix retire la limitation : tous les schémas, résultats globaux.
-  await remove.click();
-  await expect(indication).toHaveText('Tous les schémas');
-  await expect(remove).toHaveCount(0);
+  await pin(page, 'public', 'Désépingler ce schéma');
+  await pin(page, 'ventes', 'Désépingler ce schéma');
+  await expect(perimeter).toHaveValue('all');
+  await expect(perimeter).toBeDisabled();
   await search.fill('nom');
   await expect(
     page.getByRole('region', { name: 'Résultats dans tous les schémas' })

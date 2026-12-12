@@ -78,7 +78,7 @@ export function isGeneric(name: string): boolean {
   return GENERIC.has(n) || n.startsWith('etl_');
 }
 
-export type JoinReason = 'key' | 'same' | 'plural' | 'check';
+type JoinReason = 'key' | 'same' | 'plural' | 'check';
 
 export interface IJoinPair {
   left: IColumnInfo;
@@ -157,8 +157,13 @@ export function makeAlias(
   unaliased: readonly string[],
   reserved: ReadonlySet<string>
 ): string {
-  const name = table.toLowerCase().replace(/[^a-z0-9_]/g, '');
-  const words = name.split('_').filter(Boolean);
+  // Mots separes par `_`, espaces ou ponctuation ; accents retires (`Mes Données` -> `md`).
+  const plain = table
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const words = plain.split(/[^a-z0-9]+/).filter(Boolean);
+  const name = words.join('_');
   const initials = words.length > 1 ? words.map(w => w[0]).join('') : '';
   const ok = (alias: string): boolean =>
     alias !== '' &&

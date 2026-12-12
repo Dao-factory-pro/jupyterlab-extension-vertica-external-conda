@@ -18,7 +18,7 @@ export interface IInsertTarget {
   describe(): string;
 }
 
-export type NotifyKind = 'info' | 'warning' | 'error';
+type NotifyKind = 'info' | 'warning' | 'error';
 
 export interface IControllerDeps {
   /** Dernier notebook ou editeur utilise, ou null s'il n'y en a aucun d'ouvert (EXG-L4-06). */

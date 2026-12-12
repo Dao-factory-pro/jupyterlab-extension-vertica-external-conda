@@ -7,7 +7,7 @@
 
 ## Objectif
 
-Mettre en œuvre les 22 propositions de `docs/archives/audit-ux.md` (contrôle UX réalisé en 1366×768) : corriger les défauts constatés,
+Mettre en œuvre les 22 propositions de l'audit UX (contrôle réalisé en 1366×768 ; le document d'origine n'est plus dans le dépôt) : corriger les défauts constatés,
 dire où les fichiers sont écrits, clarifier la recherche et les dialogues, rendre les tableaux copiables et ajustables,
 détailler les erreurs SQL.
 
@@ -15,7 +15,7 @@ détailler les erreurs SQL.
 
 - **EXG-L12-01** (A1) — Les lignes à cocher de « Générer un SELECT » n'ont pas d'indicateur « › » (réservé aux listes qui s'ouvrent : résultats de recherche, historique).
 - **EXG-L12-02** (A2) — Sans connexion, le message dit où le fichier est lu (`~/.vertica/connections.verticapy` ou `VERTICAPY_CONNECTION`) et renvoie à l'aide ; il ne cite plus VerticaPy comme outil.
-- **EXG-L12-03** (B1) — « Enregistrer sous » affiche le **dossier cible** réel, avec « Changer de dossier… » (sélecteur de dossiers) ; la notification d'écriture propose « Ouvrir le dossier ».
+- **EXG-L12-03** (B1) — « Enregistrer sous » affiche le **dossier cible** réel, avec « Changer de dossier… » (sélecteur de dossiers : la boîte se ferme, le sélecteur s'ouvre **une seule fois**, même après plusieurs clics, puis la boîte revient avec le nom saisi et le dossier choisi ; D-103) ; la notification d'écriture propose « Ouvrir le dossier ».
 - **EXG-L12-04** (B2) — Nom proposé lisible et triable : `<base>_AAAA-MM-JJ_HH-MM-SS.<ext>` ; champ assez large pour le montrer en entier.
 - **EXG-L12-05** (C1) — Recherche : résultats groupés « Objets (n) » / « Colonnes (n) » avec le nombre total, terme trouvé en gras, liste défilante, flèches pour naviguer depuis la zone de saisie, Échap efface ; l'arbre filtré porte le libellé « Dans les schémas déjà chargés ».
 - **EXG-L12-06** (C2) — Menu contextuel groupé par séparateurs (copier | générer et insérer | explorer | filtre) ; « Insérer » devient « Insérer le nom ».
@@ -48,6 +48,7 @@ détailler les erreurs SQL.
 - **CA-L12-09** — Galata : erreur détaillée (code, détails, copie), zone fautive soulignée puis effacée, compteur de temps.
 - **CA-L12-10** — Galata : requête active repérée seulement s'il y en a plusieurs.
 - **CA-L12-11** — Galata : dossier cible affiché, « Changer de dossier… », nom lisible, « Ouvrir le dossier ».
+- **CA-L12-13** — Galata : plusieurs clics sur « Changer de dossier… » n'ouvrent qu'un sélecteur ; il apparaît tout de suite, et la boîte « Enregistrer sous » revient après lui (D-103).
 - **CA-L12-12** — Libellés français et anglais, nom de fichier horodaté lisible, statistiques sans colonnes vides (jest, voir CA-L11-14).
 
 ## Tests attendus

@@ -85,6 +85,10 @@ class LongRunHandler(ExplorerHandler):
     ouverte pendant l'execution, ce qui evite la coupure par les proxys.
     """
 
+    @tornado.web.authenticated
+    async def post(self) -> None:
+        await self.run(_json_body(self))
+
     async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
 
@@ -111,6 +115,14 @@ class HealthHandler(ExplorerHandler):
     @tornado.web.authenticated
     def get(self) -> None:
         self.finish(json.dumps({"status": "ok", "version": __version__}))
+
+
+def _schema_object_args(handler: ExplorerHandler) -> tuple[str, str]:
+    schema = handler.get_query_argument("schema", "")
+    obj = handler.get_query_argument("object", "")
+    if not schema or not obj:
+        raise ExplorerError("INVALID_REQUEST", "Paramètres schema et object requis.", "")
+    return schema, obj
 
 
 def _int_arg(handler: ExplorerHandler, name: str, default: int) -> int:
@@ -176,10 +188,7 @@ class ObjectInfoHandler(ExplorerHandler):
 
     @tornado.web.authenticated
     async def get(self) -> None:
-        schema = self.get_query_argument("schema", "")
-        obj = self.get_query_argument("object", "")
-        if not schema or not obj:
-            raise ExplorerError("INVALID_REQUEST", "Paramètres schema et object requis.", "")
+        schema, obj = _schema_object_args(self)
         result = await self.state.catalog.object_info(_connection_arg(self), schema, obj)
         self.finish(json.dumps(result))
 
@@ -227,10 +236,6 @@ class SelectSqlHandler(ExplorerHandler):
 class PreviewHandler(LongRunHandler):
     """POST /preview : apercu borne et annulable (aucun SQL du navigateur, RT-02)."""
 
-    @tornado.web.authenticated
-    async def post(self) -> None:
-        await self.run(_json_body(self))
-
     async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         return await self.state.preview.preview(
             _string_field(body, "connection"),
@@ -245,10 +250,6 @@ class PreviewHandler(LongRunHandler):
 
 class StatsHandler(LongRunHandler):
     """POST /stats : statistiques par colonne, echantillon ou table complete (confirmee)."""
-
-    @tornado.web.authenticated
-    async def post(self) -> None:
-        await self.run(_json_body(self))
 
     async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         columns = body.get("columns", [])
@@ -280,10 +281,6 @@ def _json_body(handler: ExplorerHandler) -> dict[str, Any]:
 class SqlRunHandler(LongRunHandler):
     """POST /sql/run : requete saisie par l'utilisateur (lot 8, exception RT-02)."""
 
-    @tornado.web.authenticated
-    async def post(self) -> None:
-        await self.run(_json_body(self))
-
     async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         return await self.state.sql.run(
             _string_field(body, "connection"),
@@ -304,10 +301,6 @@ class SqlRunHandler(LongRunHandler):
 class SqlStatsHandler(LongRunHandler):
     """POST /sql/stats : statistiques du resultat d'une lecture (table derivee)."""
 
-    @tornado.web.authenticated
-    async def post(self) -> None:
-        await self.run(_json_body(self))
-
     async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
         return await self.state.sql.stats(
             _string_field(body, "connection"),
@@ -325,10 +318,7 @@ class StatsEstimateHandler(ExplorerHandler):
 
     @tornado.web.authenticated
     async def get(self) -> None:
-        schema = self.get_query_argument("schema", "")
-        obj = self.get_query_argument("object", "")
-        if not schema or not obj:
-            raise ExplorerError("INVALID_REQUEST", "Paramètres schema et object requis.", "")
+        schema, obj = _schema_object_args(self)
         result = await self.state.stats.estimate_rows(_connection_arg(self), schema, obj)
         self.finish(json.dumps(result))
 

@@ -15,7 +15,7 @@ de notebook active, par double-clic ou menu contextuel.
 ### Inclus
 - Actions : copier le nom, copier le nom avec schéma (nom qualifié), insérer dans la cellule active.
 - Sélection multiple de colonnes (Ctrl/Cmd+clic, Maj+clic) et insertion en liste.
-- Menu contextuel par type de nœud (les lots 3, 5 à 8 y ajoutent « Limiter le filtre à ce schéma », « Générer un SELECT »,
+- Menu contextuel par type de nœud (les lots 3, 5 à 8 y ajoutent « Épingler ce schéma », « Générer un SELECT »,
   « Prévisualiser », « Statistiques » et « Requête SQL ») ; action de double-clic réglable : **aperçu par défaut**,
   insertion ou copie (EXG-L4-04).
 - Insertion dans une cellule de notebook active et dans un éditeur de fichier actif ; repli sur la copie quand rien n'est actif.

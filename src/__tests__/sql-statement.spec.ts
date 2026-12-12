@@ -1,4 +1,4 @@
-import { splitStatements, statementAt } from '../sql/split';
+import { splitStatements, statementAt, statementRanges } from '../sql/split';
 
 const TEXT = 'SELECT 1;\nSELECT 2;\n\nSELECT 3';
 
@@ -38,5 +38,16 @@ describe('CA-L11-07 requête à lancer sans sélection', () => {
     expect(statementAt('SELECT 1 FROM t', 4)).toBe('SELECT 1 FROM t');
     expect(statementAt('', 0)).toBeNull();
     expect(statementAt(' ; ;  -- rien ;\n', 3)).toBeNull();
+  });
+});
+
+describe('CA-L8-21 requêtes d’un texte avec leurs positions', () => {
+  it('bornes de chaque requête, décalées par la base ; commentaires et vides ignorés', () => {
+    const text = '-- note\nSELECT 1;\n;\nSELECT 2 ';
+    const ranges = statementRanges(text);
+    expect(ranges.map(r => r.text)).toEqual(['-- note\nSELECT 1', 'SELECT 2']);
+    expect(text.slice(ranges[1].from, ranges[1].to)).toBe('SELECT 2');
+    const shifted = statementRanges('SELECT 1; SELECT 2', 100);
+    expect(shifted.map(r => r.from)).toEqual([100, 110]);
   });
 });

@@ -32,5 +32,3 @@ export const columnIcon = make(
   'vertica-explorer:column',
   '<g class="jp-icon3" fill="#616161"><path d="M8 3h8v18H8V3zm2 2v14h4V5h-4z"/></g>'
 );
-
-export const groupIcon = tableIcon;

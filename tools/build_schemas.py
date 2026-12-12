@@ -347,7 +347,7 @@ def panneau() -> Svg:
         ("Copier", ["Copier le nom", "Copier le nom avec schéma"], "blue"),
         ("Insérer et générer", ["Insérer le nom", "Générer un SELECT"], "green"),
         ("Explorer", ["Prévisualiser", "Statistiques", "Requête SQL"], "amber"),
-        ("Filtrer", ["Limiter le filtre à ce schéma"], "purple"),
+        ("Épingler", ["Épingler ce schéma"], "purple"),
     ]
     yy = my + 8
     for title, items, kind in groups:
@@ -444,8 +444,8 @@ def authentification() -> Svg:
     s.arrow([(500, 174), (500, 196)])
 
     # branches de la sonde
-    s.box(20, 300, 190, 60, "Kerberos exigé", ["→ Kerberos seul"], "green")
-    s.box(230, 300, 190, 60, "Mot de passe exigé", ["→ LDAP seul"], "amber")
+    s.box(20, 300, 190, 60, "Kerberos exigé", ["→ Kerberos puis LDAP"], "green")
+    s.box(230, 300, 190, 60, "Mot de passe exigé", ["→ Kerberos puis LDAP"], "amber")
     s.box(440, 300, 190, 60, "Rien exigé", ["→ connexion normale"], "white")
     s.box(650, 300, 150, 60, "OAuth", ["→ message clair"], "white")
     s.box(820, 300, 160, 60, "Réponse inconnue", ["→ Kerberos puis LDAP"], "purple")
@@ -941,15 +941,6 @@ def documentation() -> Svg:
     s.text(
         500,
         520,
-        "docs/archives/ : audit UX et refonte graphique (terminés, gardés pour mémoire).",
-        size=12,
-        italic=True,
-        color=MUTED,
-        anchor="middle",
-    )
-    s.text(
-        500,
-        540,
         "Méthode : la spécification fait foi (fiche → tests → code → documentation → décision).",
         size=12,
         italic=True,

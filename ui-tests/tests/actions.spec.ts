@@ -45,7 +45,7 @@ test('CA-L4-01 : le menu contextuel propose exactement les actions de chaque typ
       [
         'Copier le nom',
         'Insérer le nom',
-        'Limiter le filtre à ce schéma',
+        'Épingler ce schéma',
         'Actualiser ce schéma'
       ]
     ],
@@ -61,7 +61,7 @@ test('CA-L4-01 : le menu contextuel propose exactement les actions de chaque typ
         'Prévisualiser',
         'Statistiques',
         'Requête SQL',
-        'Limiter le filtre à ce schéma'
+        'Épingler ce schéma'
       ]
     ],
     [
@@ -74,7 +74,7 @@ test('CA-L4-01 : le menu contextuel propose exactement les actions de chaque typ
         'Prévisualiser',
         'Statistiques',
         'Requête SQL',
-        'Limiter le filtre à ce schéma'
+        'Épingler ce schéma'
       ]
     ],
     [
@@ -83,7 +83,7 @@ test('CA-L4-01 : le menu contextuel propose exactement les actions de chaque typ
         'Copier le nom',
         'Copier le nom avec schéma',
         'Insérer le nom',
-        'Limiter le filtre à ce schéma'
+        'Épingler ce schéma'
       ]
     ]
   ];

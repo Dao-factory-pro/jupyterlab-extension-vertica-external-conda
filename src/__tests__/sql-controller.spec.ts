@@ -17,7 +17,11 @@ const RESULT = (kind: 'read' | 'write' = 'read', rows = 2): ISqlResult => ({
 
 function setup(
   handler: (sql: string, confirm: boolean) => Promise<ISqlResult>,
-  confirm: (sql: string) => Promise<boolean> = async () => true,
+  confirm: (
+    sql: string,
+    connection: string,
+    batch?: { writes: number; total: number }
+  ) => Promise<boolean> = async () => true,
   authenticate?: (connection: string, write: boolean) => Promise<boolean>
 ) {
   const calls: { sql: string; confirmWrite: boolean; rows: number }[] = [];
@@ -341,5 +345,123 @@ describe('lot 14 : authentification interactive', () => {
     await controller.run('DELETE FROM t');
     expect(asked).toEqual([true]);
     expect(controller.status).toBe('done');
+  });
+});
+
+describe('CA-L8-21 exécution en masse (E-02, D-108)', () => {
+  const items = (...sqls: string[]) =>
+    sqls.map((sql, i) => ({ sql, offset: i * 10 }));
+
+  it('exécute dans l’ordre et affiche le résultat du dernier SELECT', async () => {
+    const { controller, calls } = setup(async sql =>
+      sql.startsWith('INSERT')
+        ? RESULT('write', 0)
+        : RESULT('read', sql.endsWith('2') ? 5 : 3)
+    );
+    const starts: number[] = [];
+    await controller.runMany(
+      items('SELECT 1', 'SELECT 2', 'INSERT INTO t VALUES (1)'),
+      100,
+      (_i, index) => starts.push(index)
+    );
+    expect(calls.map(c => c.sql)).toEqual([
+      'SELECT 1',
+      'SELECT 2',
+      'INSERT INTO t VALUES (1)'
+    ]);
+    expect(starts).toEqual([0, 1, 2]);
+    expect(controller.status).toBe('done');
+    expect(controller.result?.kind).toBe('read'); // le dernier SELECT, pas l’INSERT
+    expect(controller.result?.rowCount).toBe(5);
+    expect(controller.lastSql).toBe('SELECT 2');
+    expect(controller.batchSummary).toEqual({
+      done: 3,
+      total: 3,
+      stoppedAt: null
+    });
+    expect(controller.batch).toBeNull();
+  });
+
+  it('s’arrête à la première erreur : les suivantes ne partent pas', async () => {
+    const { controller, calls } = setup(async sql => {
+      if (sql === 'BAD') {
+        throw new ApiError(400, {
+          code: 'SQL_ERROR',
+          message: 'x',
+          detail: ''
+        });
+      }
+      return RESULT();
+    });
+    await controller.runMany(items('SELECT 1', 'BAD', 'SELECT 3'));
+    expect(calls.map(c => c.sql)).toEqual(['SELECT 1', 'BAD']);
+    expect(controller.status).toBe('error');
+    expect(controller.batchSummary).toEqual({
+      done: 1,
+      total: 3,
+      stoppedAt: 2
+    });
+  });
+
+  it('une seule confirmation pour tout le script, demandée avant la première requête (D-110)', async () => {
+    const ask = jest.fn(
+      async (
+        _sql: string,
+        _c: string,
+        _b?: { writes: number; total: number }
+      ) => true
+    );
+    const c2 = setup(async (sql, confirm) => {
+      if (!sql.startsWith('SELECT') && !confirm) {
+        throw confirmationRequired();
+      }
+      return RESULT(sql.startsWith('SELECT') ? 'read' : 'write', 1);
+    }, ask);
+    await c2.controller.runMany(
+      items(
+        'INSERT INTO t VALUES (1)',
+        'INSERT INTO t VALUES (2)',
+        'DELETE FROM t WHERE x = 3',
+        'SELECT * FROM t'
+      )
+    );
+    expect(ask).toHaveBeenCalledTimes(1); // pas une par requête
+    expect(ask.mock.calls[0][2]).toEqual({ writes: 3, total: 4 });
+    expect(c2.calls.map(x => x.confirmWrite)).toEqual([true, true, true, true]);
+    expect(c2.controller.status).toBe('done');
+    expect(c2.controller.batchSummary).toEqual({
+      done: 4,
+      total: 4,
+      stoppedAt: null
+    });
+  });
+
+  it('confirmation refusée : aucune requête n’est lancée', async () => {
+    const ask = jest.fn(async (_sql: string, _c: string) => false);
+    const { controller, calls } = setup(async () => RESULT(), ask);
+    await controller.runMany(items('SELECT 1', 'INSERT INTO t VALUES (1)'));
+    expect(calls).toEqual([]);
+    expect(controller.batchSummary).toEqual({
+      done: 0,
+      total: 2,
+      stoppedAt: 0
+    });
+  });
+
+  it('un script de lectures ne demande aucune confirmation', async () => {
+    const ask = jest.fn(async (_sql: string, _c: string) => true);
+    const { controller } = setup(async () => RESULT(), ask);
+    await controller.runMany(
+      items('SELECT 1', '-- note\n(SELECT 2)', 'SHOW x')
+    );
+    expect(ask).not.toHaveBeenCalled();
+    expect(controller.status).toBe('done');
+  });
+
+  it('sans SELECT, le résultat est celui de la dernière requête', async () => {
+    const { controller } = setup(async () => RESULT('write', 0));
+    await controller.runMany(items('UPDATE a SET x=1', 'UPDATE b SET y=2'));
+    expect(controller.result?.kind).toBe('write');
+    expect(controller.lastSql).toBe('UPDATE b SET y=2');
   });
 });

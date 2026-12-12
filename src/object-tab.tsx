@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import { tableIcon } from './icon';
 import { labels } from './labels';
-import { resultCsv, statsCsv } from './files/csv';
+import { STATS_CSV_HEADER, statsRows } from './files/csv';
 import { rowsModel, statsModel, visibleRows } from './table/models';
 import { IFileService } from './files/types';
 import { PreviewController } from './preview/controller';
@@ -105,14 +105,14 @@ export class ObjectWidget extends ReactWidget {
     void this._files.saveText({
       kind: 'csv',
       baseName: `${schema}.${object}_preview`,
-      text: resultCsv(
-        result.columns,
-        visibleRows(
+      csv: {
+        header: result.columns.map(c => c.name),
+        rows: visibleRows(
           result.rows,
           rowsModel(result.columns, result.rows),
           this.preview.table
         )
-      ),
+      },
       truncated: result.truncatedCells.length
     });
   };
@@ -126,13 +126,16 @@ export class ObjectWidget extends ReactWidget {
     void this._files.saveText({
       kind: 'csv',
       baseName: `${schema}.${object}_stats`,
-      text: statsCsv(
-        visibleRows(
-          result.columns,
-          statsModel(result.columns),
-          this.stats.table
+      csv: {
+        header: STATS_CSV_HEADER,
+        rows: statsRows(
+          visibleRows(
+            result.columns,
+            statsModel(result.columns),
+            this.stats.table
+          )
         )
-      )
+      }
     });
   };
 

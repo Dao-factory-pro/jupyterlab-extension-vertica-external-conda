@@ -13,7 +13,7 @@ Vue d'ensemble : [synthèse](synthese.md).
 | `jupyter-server` | 2.13 ou plus, < 3 |
 | `vertica-python` | installé dans le même environnement (déclaré comme dépendance). **VerticaPy n'est pas nécessaire** (D-48) |
 | Fichier de connexions | au moins une connexion nommée dans le fichier au format VerticaPy (voir « Connexion Vertica ») |
-| Kerberos (facultatif) | module Python `kerberos`, commandes `kinit` et `klist`, fichier `krb5.conf` : voir « Authentification » |
+| Kerberos | module Python `kerberos`, bibliothèques GSSAPI, commandes `kinit` et `klist` (installés avec le paquet conda : `pykerberos`, `krb5`), fichier `krb5.conf` : voir « Authentification » |
 
 Node.js **n'est pas nécessaire** pour installer le paquet (seulement pour le développer). Le paquet est du Python pur (`py3-none-any`).
 
@@ -117,8 +117,8 @@ saisi) et le mot de passe, qui **n'est jamais conservé**. Elle avertit, sans bl
 Ensuite, l'extension demande à Vertica ce qu'il exige (sans envoyer le mot de passe), puis essaie **Kerberos** et/ou **LDAP**, **un seul
 essai par méthode** : schéma dans la [synthèse](synthese.md#3-se-connecter).
 
-Prérequis Kerberos : fichier `krb5.conf` lisible (`/etc/krb5.conf`, ou `KRB5_CONFIG`), module Python `kerberos` (dans
-`environment.yml`, **absent** du wheel « tout compris »), commandes `kinit` et `klist`. Sans eux, seul le mot de passe (LDAP) est essayé.
+Prérequis Kerberos : fichier `krb5.conf` lisible (`/etc/krb5.conf`, ou `KRB5_CONFIG`), module Python `kerberos` et commandes `kinit` et `klist` (dépendances `pykerberos` et `krb5` du paquet conda, dans
+`environment.yml` ; **absents** des wheels, à installer avec `conda install -c conda-forge pykerberos krb5`). Sans eux, seul le mot de passe (LDAP) est essayé.
 Le domaine vient de `KERBEROS_DEFAULT_REALM`, sinon du `default_realm` de `krb5.conf` ; un login contenant `@` est pris tel quel.
 
 Diagnostic, sans mot de passe : `python tools/diagnose_auth.py CONNEXION [LOGIN]`. Les variables sont dans le tableau « Réglages ».
@@ -129,7 +129,7 @@ Sélectionner une connexion dans le panneau (la ligne d'état dessous indique si
 
 - parcourir schémas → tables et vues → colonnes (chargement à la demande, pagination, recherche) ;
 - **clic droit** sur un nœud : les actions sont groupées par thème : *Copier* (le nom, le nom avec schéma) ; *Insérer et générer*
-  (insérer le nom, générer un `SELECT`) ; *Explorer* (prévisualiser, statistiques, requête SQL) ; *Filtrer* (limiter le filtre à un
+  (insérer le nom, générer un `SELECT`) ; *Explorer* (prévisualiser, statistiques, requête SQL) ; *Épingler* (épingler un
   schéma) ; *Catalogue* (actualiser ce schéma, sur un schéma) ;
 - le **double-clic** ouvre l'aperçu d'une table ou d'une vue, et insère le nom pour un schéma ou une colonne (réglage
   `doubleClickAction`) ;
@@ -188,14 +188,12 @@ donc dans un fichier du serveur : « Effacer l'historique » le supprime (voir [
 
 ## Sécurité
 
-- Les sessions sont ouvertes **en lecture seule** ; l'extension n'exécute que des `SELECT` construits côté serveur. **Exception :
-  l'éditeur SQL** exécute le SQL saisi ; ses lectures restent en lecture seule, ses modifications exigent une confirmation à chaque
-  exécution et passent par une session d'écriture distincte. Pour les interdire complètement : `VEXP_SQL_ALLOW_WRITE=0`. **Ne jamais
-  exposer un JupyterLab sans authentification** (jeton ou mot de passe) : toute personne qui l'atteint peut lancer une modification
-  après la seule confirmation de l'éditeur ; en environnement de test sans authentification, laisser le port privé ou fixer
+- Sessions **en lecture seule**, sauf l'**éditeur SQL** : ses modifications exigent une confirmation à chaque exécution et passent par
+  une session d'écriture distincte (interdiction complète : `VEXP_SQL_ALLOW_WRITE=0`). Règles : [règles transverses](02-regles-transverses.md).
+- **Ne jamais exposer un JupyterLab sans authentification** (jeton ou mot de passe) : toute personne qui l'atteint peut lancer une
+  modification après la seule confirmation de l'éditeur ; en environnement de test sans authentification, laisser le port privé ou fixer
   `VEXP_SQL_ALLOW_WRITE=0`.
-- Aucun secret n'est renvoyé au navigateur ni écrit dans les journaux.
-- Toute requête de données est bornée en lignes et en temps, et annulable.
+- Aucun secret n'est renvoyé au navigateur ni écrit dans les journaux ; toute requête de données est bornée et annulable.
 - **Aucune connexion vers Internet** : le serveur refuse les adresses publiques. Limites : [sécurité réseau](securite-reseau.md).
 
 ## Construire avec un registre npm interne

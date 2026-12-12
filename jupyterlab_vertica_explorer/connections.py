@@ -215,55 +215,34 @@ class ConnectionManager:
         with self._lock:
             self._catalog_unavailable.add(name)
 
-    def get_catalog_session(self, name: str) -> Session:
-        """Session de lecture reservee au catalogue (D-73) ; bloquant, hors boucle Tornado."""
+    def _get_or_open(self, name: str, *, key: str | None = None, read_only: bool = True) -> Session:
+        """Session de la cle ``key`` (par defaut ``name``), ouverte au besoin ; bloquant."""
         if name not in self.list_connections():
             raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
         self.close_idle()
-        key = catalog_key(name)
+        key = key or name
         with self._lock:
             session = self._sessions.get(key)
             if session is not None and not session.closed:
                 session.last_used = self._clock()
                 return session
             self._sessions.pop(key, None)
-        session = self._open(name, key=key, read_only=True)
+        session = self._open(name, key=key, read_only=read_only)
         with self._lock:
             self._sessions[key] = session
         return session
+
+    def get_catalog_session(self, name: str) -> Session:
+        """Session de lecture reservee au catalogue (D-73) ; bloquant, hors boucle Tornado."""
+        return self._get_or_open(name, key=catalog_key(name))
 
     def get_session(self, name: str) -> Session:
         """Session ouverte pour ``name`` (bloquant : a appeler hors boucle Tornado)."""
-        if name not in self.list_connections():
-            raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
-        self.close_idle()
-        with self._lock:
-            session = self._sessions.get(name)
-            if session is not None and not session.closed:
-                session.last_used = self._clock()
-                return session
-            self._sessions.pop(name, None)
-        session = self._open(name)
-        with self._lock:
-            self._sessions[name] = session
-        return session
+        return self._get_or_open(name)
 
     def get_write_session(self, name: str) -> Session:
         """Session d'ecriture distincte (lot 8, D-45) : jamais utilisee pour une lecture."""
-        if name not in self.list_connections():
-            raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
-        self.close_idle()
-        key = write_key(name)
-        with self._lock:
-            session = self._sessions.get(key)
-            if session is not None and not session.closed:
-                session.last_used = self._clock()
-                return session
-            self._sessions.pop(key, None)
-        session = self._open(name, key=key, read_only=False)
-        with self._lock:
-            self._sessions[key] = session
-        return session
+        return self._get_or_open(name, key=write_key(name), read_only=False)
 
     def _open(self, name: str, *, key: str | None = None, read_only: bool = True) -> Session:
         LOG.info(

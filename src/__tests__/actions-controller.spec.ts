@@ -147,7 +147,7 @@ describe('CA-L4-05 CA-L4-06 insertion et double-clic', () => {
     expect(inserted).toHaveLength(1);
   });
 
-  it('CA-L4-06 : le double-clic sur un schéma insère (ou copie) son nom, il ne limite pas le filtre', async () => {
+  it('CA-L4-06 : le double-clic sur un schéma insère (ou copie) son nom, il ne l’épingle pas', async () => {
     const { controller, inserted, copied, previews, setAction, model } =
       await setup();
     setAction('preview'); // pas d'aperçu pour un schéma : repli sur l'insertion
@@ -157,7 +157,7 @@ describe('CA-L4-05 CA-L4-06 insertion et double-clic', () => {
     await controller.doubleClick('s:public');
     expect(copied).toEqual(['public']);
     expect(previews).toEqual([]);
-    expect(model.contextSchema()).toBeNull(); // le filtre n'est pas limité
+    expect(model.pinned).toEqual([]); // rien n'est épinglé
   });
 
   it('le double-clic du modèle ne déplie pas le noeud', async () => {

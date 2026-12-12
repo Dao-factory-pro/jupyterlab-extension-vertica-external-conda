@@ -1,7 +1,7 @@
 import { IObjectInfo, PreviewValue } from '../api';
 import { labels } from '../labels';
 
-export type CellKind = 'null' | 'number' | 'text';
+type CellKind = 'null' | 'number' | 'text';
 
 export interface IFormattedCell {
   text: string;

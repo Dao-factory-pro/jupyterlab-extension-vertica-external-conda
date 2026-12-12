@@ -64,14 +64,10 @@ Fait par le workflow `Release`, qui installe ensuite le wheel **sans réseau dan
 extension serveur activée, désinstallation complète) avant de publier. Le contenu de chaque dépendance est rangé sous
 `<extension>.data/purelib` ou `platlib` (pip l'installe à la racine de `site-packages`, avec son `.dist-info`).
 
-## Authentification Kerberos
+## Kerberos, connexion et réglages
 
-Le wheel « tout compris » **ne contient pas** le module Python `kerberos` (compilé, dépend de bibliothèques système). Sans lui, seule
-l'authentification par mot de passe (LDAP) est essayée. Pour Kerberos : l'installer dans l'environnement (`environment.yml` le prévoit)
-et vérifier `kinit` et `klist`. Voir [installation](installation.md#authentification-kerberos-et-ldap).
-
-## Connexion Vertica et réglages
-
-Fichier de connexions, variables d'environnement, langue : voir [installation](installation.md) (une seule description).
+Le wheel « tout compris » **ne contient pas** le module Python `kerberos` (compilé, dépend de bibliothèques système) : sans lui, seule
+l'authentification par mot de passe (LDAP) est essayée. L'installer dans l'environnement pour Kerberos. Fichier de connexions,
+variables d'environnement, langue : voir l'[installation](installation.md) (une seule description).
 
 Voir aussi : [synthèse](synthese.md) · [RELEASE](../RELEASE.md).

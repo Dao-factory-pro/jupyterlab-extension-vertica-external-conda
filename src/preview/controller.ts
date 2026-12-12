@@ -1,3 +1,4 @@
+import { RunController } from '../run-controller';
 import {
   IApiError,
   IExplorerApi,
@@ -45,14 +46,13 @@ export function rowsError(text: string, max: number): string | null {
 }
 
 /** Etat d'un onglet d'apercu : un seul resultat a la fois, une relance le remplace. */
-export class PreviewController {
+export class PreviewController extends RunController {
   status: PreviewStatus = 'idle';
   result: IPreviewResult | null = null;
   /** Filtres et tri des colonnes sur les lignes en memoire (lot 11). */
   readonly table = new TableState();
   error: IApiError | null = null;
   rows = 100;
-  version = 0;
   /** Fiche de l'objet (EXG-L6-11) : null tant qu'elle n'est pas connue ou si indisponible. */
   info: IObjectInfo | null = null;
   estimatedRows: number | null = null;
@@ -63,28 +63,14 @@ export class PreviewController {
   loadingMore = false;
   moreError: IApiError | null = null;
   exhausted = false;
-  private _listeners = new Set<() => void>();
-  private _currentId: string | null = null;
-  private _cancelRequested = false;
-  private _seq = 0;
   private _disposed = false;
 
-  constructor(private readonly _options: IPreviewOptions) {}
+  constructor(private readonly _options: IPreviewOptions) {
+    super();
+  }
 
   get target(): IPreviewTarget {
     return this._options.target;
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private _emit(): void {
-    this.version++;
-    this._listeners.forEach(l => l());
   }
 
   /** Charge type, date de creation et taille estimee ; jamais bloquant ni en erreur (EXG-L6-11). */
@@ -281,33 +267,17 @@ export class PreviewController {
     this._emit();
   }
 
-  /**
-   * Annule l'execution en cours (EXG-L6-04). Si le serveur ne la connait pas encore (la requete
-   * prepare l'apercu), l'annulation est retentee brievement.
-   */
-  async cancel(): Promise<void> {
-    const id = this._currentId;
-    if ((this.status !== 'running' && !this.loadingMore) || id === null) {
-      return;
-    }
-    this._cancelRequested = true;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      let cancelled = false;
-      try {
-        cancelled = await this._options.api.cancelExecution(id);
-      } catch {
-        return;
-      }
-      if (cancelled || this._currentId !== id) {
-        return;
-      }
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
+  protected _cancelExecution(id: string): Promise<boolean> {
+    return this._options.api.cancelExecution(id);
+  }
+
+  /** Une annulation vaut aussi pendant « Lignes suivantes » (EXG-L6-04). */
+  protected _canCancel(): boolean {
+    return this.status === 'running' || this.loadingMore;
   }
 
   dispose(): void {
     this._disposed = true;
-    this._seq++;
-    this._listeners.clear();
+    super.dispose();
   }
 }

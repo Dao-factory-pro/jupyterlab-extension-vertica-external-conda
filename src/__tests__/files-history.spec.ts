@@ -12,6 +12,7 @@ import {
   fileNameError,
   hasExtension,
   safeBase,
+  tabNameOf,
   timestamp,
   uniqueName,
   withExtension
@@ -323,5 +324,14 @@ describe('CA-L10-02 filtre du sélecteur de fichiers', () => {
     expect(withExtension('req', 'sql')).toBe('req.sql');
     expect(withExtension('req.SQL', 'sql')).toBe('req.SQL');
     expect(withExtension('export', 'csv')).toBe('export.csv');
+  });
+});
+
+describe('CA-L9-12 titre de l’onglet SQL', () => {
+  it('nom du fichier sans .sql, dossiers retirés, casse ignorée', () => {
+    expect(tabNameOf('dossier/sous/ma_requete.sql')).toBe('ma_requete');
+    expect(tabNameOf('RAPPORT.SQL')).toBe('RAPPORT');
+    expect(tabNameOf('notes.txt')).toBe('notes.txt');
+    expect(tabNameOf('a.b.sql')).toBe('a.b');
   });
 });

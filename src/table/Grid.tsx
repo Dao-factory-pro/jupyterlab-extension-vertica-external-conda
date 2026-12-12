@@ -19,10 +19,10 @@ import { rowsModel } from './models';
 import { ISelection, TableState } from './state';
 import { ColumnFilter, FilterBar, SortButton } from './TableControls';
 
-export const ROW_HEIGHT = 24;
+const ROW_HEIGHT = 24;
 /** En-tete : nom et type ; la ligne de filtres s'y ajoute quand elle est visible (E2). */
-export const HEADER_BASE = 46;
-export const FILTER_ROW = 26;
+const HEADER_BASE = 46;
+const FILTER_ROW = 26;
 
 /** Types dont les valeurs s'alignent mieux en police a chasse fixe (E4). */
 const CODE_TYPE = /^(date|time|timestamp|interval|uuid)/i;

@@ -11,7 +11,7 @@ export const MAX_LOAD_LENGTH = 1_000_000;
 const DOLLAR_TAG = /\$([A-Za-z_][A-Za-z0-9_]*)?\$/y;
 
 /** Meme longueur que `sql` ; chaines, identifiants et commentaires y sont blanchis. */
-export function maskCode(sql: string): string {
+function maskCode(sql: string): string {
   const out = sql.split('');
   const n = sql.length;
   const blank = (start: number, end: number): void => {
@@ -91,6 +91,16 @@ export function splitStatements(text: string): string[] {
   return statements;
 }
 
+/**
+ * Une requete est une modification sauf si son premier mot (hors commentaires et parentheses ouvrantes)
+ * est SELECT, WITH, EXPLAIN ou SHOW : meme classement que le serveur (EXG-L8-03).
+ */
+export function isWriteStatement(sql: string): boolean {
+  const code = maskCode(sql).replace(/^[\s(]+/, '');
+  const word = /^[A-Za-z_]+/.exec(code)?.[0].toUpperCase() ?? '';
+  return !['SELECT', 'WITH', 'EXPLAIN', 'SHOW'].includes(word);
+}
+
 /** Requete d'un texte : texte rogne et bornes `[from, to)` dans le texte d'origine. */
 export interface IStatementRange {
   from: number;
@@ -139,6 +149,34 @@ export function statementRangeAt(
     to: chosen.start + lead + trimmed.length,
     text: trimmed
   };
+}
+
+/** Toutes les requetes d'un texte, dans l'ordre, avec leurs bornes ; `base` decale les bornes (selection). */
+export function statementRanges(text: string, base = 0): IStatementRange[] {
+  const masked = maskCode(text);
+  const ranges: IStatementRange[] = [];
+  let start = 0;
+  const push = (end: number): void => {
+    if (masked.slice(start, end).trim() === '') {
+      return;
+    }
+    const raw = text.slice(start, end);
+    const lead = raw.length - raw.replace(/^\s+/, '').length;
+    const trimmed = raw.trim();
+    ranges.push({
+      from: base + start + lead,
+      to: base + start + lead + trimmed.length,
+      text: trimmed
+    });
+  };
+  for (let i = 0; i < masked.length; i++) {
+    if (masked[i] === ';') {
+      push(i);
+      start = i + 1;
+    }
+  }
+  push(masked.length);
+  return ranges;
 }
 
 export function statementAt(text: string, cursor: number): string | null {

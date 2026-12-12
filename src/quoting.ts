@@ -8,7 +8,7 @@
  * Mots reserves de Vertica (liste statique, a confirmer sur le serveur reel : Q-13,
  * v_catalog.keywords). Comparaison insensible a la casse.
  */
-export const RESERVED_WORDS: ReadonlySet<string> = new Set(
+const RESERVED_WORDS: ReadonlySet<string> = new Set(
   (
     'ALL ANALYSE ANALYZE AND ANY ARRAY AS ASC BINARY BOTH CASE CAST CHECK COLUMN CONSTRAINT ' +
     'CORRELATION CREATE CURRENT_DATABASE CURRENT_DATE CURRENT_SCHEMA CURRENT_TIME ' +

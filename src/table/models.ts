@@ -57,7 +57,7 @@ function statValue(column: IStatsColumn, key: string): CellValue {
 }
 
 /** Colonnes du tableau des statistiques : nom, type, puis les metriques (EXG-L11-07). */
-export function statsColumnCount(): number {
+function statsColumnCount(): number {
   return 2 + METRIC_COLUMNS.length;
 }
 

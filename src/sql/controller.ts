@@ -1,3 +1,4 @@
+import { RunController } from '../run-controller';
 import {
   IApiError,
   IExplorerApi,
@@ -6,6 +7,7 @@ import {
   toApiError
 } from '../api';
 import { StatsController } from '../stats/controller';
+import { isWriteStatement } from './split';
 import { TableState } from '../table/state';
 
 export type SqlStatus = 'idle' | 'running' | 'done' | 'error' | 'cancelled';
@@ -17,7 +19,12 @@ export interface ISqlControllerOptions {
   getTimeoutSeconds(): number;
   getMaxRows(): number;
   /** Confirmation d'une modification (EXG-L8-11) ; false = rien n'est execute. */
-  confirmWrite(sql: string, connection: string): Promise<boolean>;
+  confirmWrite(
+    sql: string,
+    connection: string,
+    /** Execution en masse : une seule confirmation pour `writes` modifications sur `total` requetes. */
+    batch?: { writes: number; total: number }
+  ): Promise<boolean>;
   /** Fabrique le controleur de statistiques d'une requete de lecture (EXG-L8-10). */
   createStats(connection: string, sql: string): StatsController;
   /** Authentification interactive (lot 14) ; `write` = session d'ecriture ; vrai = reessayer. */
@@ -34,7 +41,7 @@ function randomId(): string {
 }
 
 /** Etat d'un onglet SQL : un resultat a la fois, des statistiques liees a la derniere lecture. */
-export class SqlController {
+export class SqlController extends RunController {
   status: SqlStatus = 'idle';
   result: ISqlResult | null = null;
   /** Requete lancee, dont `result` est le resultat (EXG-L11-09). */
@@ -47,24 +54,18 @@ export class SqlController {
   /** Requete de lecture a l'origine du resultat, et statistiques associees (EXG-L8-10). */
   statsSql: string | null = null;
   stats: StatsController | null = null;
-  version = 0;
-  private _listeners = new Set<() => void>();
-  private _currentId: string | null = null;
-  private _cancelRequested = false;
-  private _seq = 0;
+  /** Execution en masse (E-02, D-108) : requete en cours, puis bilan quand elle est finie. */
+  batch: { index: number; total: number } | null = null;
+  batchSummary: {
+    done: number;
+    total: number;
+    stoppedAt: number | null;
+  } | null = null;
+  private _batchHasRead = false;
+  private _keepRead = false;
 
-  constructor(private readonly _options: ISqlControllerOptions) {}
-
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private _emit(): void {
-    this.version++;
-    this._listeners.forEach(l => l());
+  constructor(private readonly _options: ISqlControllerOptions) {
+    super();
   }
 
   /** Statistiques possibles : seule une lecture executee avec succes les autorise. */
@@ -83,8 +84,66 @@ export class SqlController {
     this._emit();
   }
 
+  /**
+   * Execute plusieurs requetes l'une apres l'autre (E-02, D-108) : arret a la **premiere erreur**
+   * (ou si l'execution est annulee) ; le resultat affiche est celui du **dernier SELECT**, sinon celui de
+   * la derniere requete. Si l'une des requetes modifie la base, **une seule confirmation** est demandee
+   * avant de commencer, puis plus aucune en cours de route (D-110).
+   */
+  async runMany(
+    items: { sql: string; offset: number }[],
+    rows: number = this.rows,
+    onStart?: (item: { sql: string; offset: number }, index: number) => void
+  ): Promise<void> {
+    if (this.status === 'running' || items.length === 0) {
+      return;
+    }
+    this.batchSummary = null;
+    const connection = this._options.getConnection();
+    const writes = items.filter(i => isWriteStatement(i.sql));
+    let confirmed = false;
+    if (writes.length > 0 && connection) {
+      const accepted = await this._options.confirmWrite(
+        writes.map(w => w.sql).join(';\n'),
+        connection,
+        { writes: writes.length, total: items.length }
+      );
+      if (!accepted) {
+        this.batchSummary = { done: 0, total: items.length, stoppedAt: 0 };
+        this._emit();
+        return;
+      }
+      confirmed = true;
+    }
+    this._batchHasRead = false;
+    this._keepRead = true;
+    let done = 0;
+    let stoppedAt: number | null = null;
+    try {
+      for (let i = 0; i < items.length; i++) {
+        this.batch = { index: i + 1, total: items.length };
+        onStart?.(items[i], i);
+        await this.run(items[i].sql, rows, confirmed);
+        if (this.status !== 'done') {
+          stoppedAt = i + 1;
+          break;
+        }
+        done += 1;
+      }
+    } finally {
+      this._keepRead = false;
+      this.batch = null;
+      this.batchSummary = { done, total: items.length, stoppedAt };
+      this._emit();
+    }
+  }
+
   /** Execute `sql` ; une modification demande d'abord la confirmation (EXG-L8-11). */
-  async run(sql: string, rows: number = this.rows): Promise<void> {
+  async run(
+    sql: string,
+    rows: number = this.rows,
+    preConfirmed = false
+  ): Promise<void> {
     if (this.status === 'running' || sql.trim() === '') {
       return;
     }
@@ -93,12 +152,15 @@ export class SqlController {
       return;
     }
     this.rows = rows;
+    if (!this._keepRead) {
+      this.batchSummary = null;
+    }
     const seq = ++this._seq;
     this._cancelRequested = false;
     this.status = 'running';
     this.error = null;
     this._emit();
-    let confirmed = false;
+    let confirmed = preConfirmed;
     let authTried = false;
     for (;;) {
       const id = (this._options.newId ?? randomId)();
@@ -118,11 +180,18 @@ export class SqlController {
           this.result = null;
         } else {
           this.status = 'done';
-          this.result = result;
-          this.lastSql = sql;
-          this.table.newResult();
-          this.view = 'result';
-          this._replaceStats(connection, sql, result);
+          const skip =
+            this._keepRead && this._batchHasRead && result.kind !== 'read';
+          if (!skip) {
+            this.result = result;
+            this.lastSql = sql;
+            this.table.newResult();
+            this.view = 'result';
+            this._replaceStats(connection, sql, result);
+          }
+          if (this._keepRead && result.kind === 'read') {
+            this._batchHasRead = true;
+          }
         }
       } catch (reason) {
         if (seq !== this._seq) {
@@ -190,30 +259,12 @@ export class SqlController {
     }
   }
 
-  /** Annule l'execution en cours ; retente brievement tant que le serveur l'ignore. */
-  async cancel(): Promise<void> {
-    const id = this._currentId;
-    if (this.status !== 'running' || id === null) {
-      return;
-    }
-    this._cancelRequested = true;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      let cancelled = false;
-      try {
-        cancelled = await this._options.api.cancelExecution(id);
-      } catch {
-        return;
-      }
-      if (cancelled || this._currentId !== id) {
-        return;
-      }
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
+  protected _cancelExecution(id: string): Promise<boolean> {
+    return this._options.api.cancelExecution(id);
   }
 
   dispose(): void {
-    this._seq++;
     this.stats?.dispose();
-    this._listeners.clear();
+    super.dispose();
   }
 }

@@ -115,9 +115,9 @@ describe('CA-L8-13 auto-complétion : contexte', () => {
     const monSchema = sch.items.find(i => i.label === 'Mon Schéma');
     expect(monSchema?.apply).toBe('"Mon Schéma"');
     const maj = await complete('FROM public.Tab');
-    expect(maj.items[0].apply).toBe('"Table Majuscule"');
+    expect(maj.items[0].apply).toBe('"Table Majuscule" tm');
     const q = await complete('FROM public."cl');
-    expect(q.items[0].apply).toBe('"clients"');
+    expect(q.items[0].apply).toBe('"clients" c');
     expect(q.from).toBe('FROM public.'.length);
   });
 

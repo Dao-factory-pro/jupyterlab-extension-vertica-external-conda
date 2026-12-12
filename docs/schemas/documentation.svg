@@ -73,6 +73,5 @@
 <path d="M 500 111 L 385 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
 <path d="M 500 111 L 635 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
 <path d="M 500 111 L 875 150" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
-<text x="500" y="520" font-size="12" fill="#4b5563" text-anchor="middle" font-style="italic">docs/archives/ : audit UX et refonte graphique (terminés, gardés pour mémoire).</text>
-<text x="500" y="540" font-size="12" fill="#4b5563" text-anchor="middle" font-style="italic">Méthode : la spécification fait foi (fiche → tests → code → documentation → décision).</text>
+<text x="500" y="520" font-size="12" fill="#4b5563" text-anchor="middle" font-style="italic">Méthode : la spécification fait foi (fiche → tests → code → documentation → décision).</text>
 </svg>

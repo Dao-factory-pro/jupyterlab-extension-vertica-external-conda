@@ -19,10 +19,10 @@
 <path d="M 500 174 L 500 196" fill="none" stroke="#374151" stroke-width="1.6" marker-end="url(#fleche)"/>
 <rect x="20" y="300" width="190" height="60" rx="8" fill="#dcfce7" fill-opacity="1" stroke="#16a34a" stroke-width="1.5"/>
 <text x="115" y="325" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Kerberos exigé</text>
-<text x="115" y="342" font-size="12" fill="#4b5563" text-anchor="middle">→ Kerberos seul</text>
+<text x="115" y="342" font-size="12" fill="#4b5563" text-anchor="middle">→ Kerberos puis LDAP</text>
 <rect x="230" y="300" width="190" height="60" rx="8" fill="#fef3c7" fill-opacity="1" stroke="#d97706" stroke-width="1.5"/>
 <text x="325" y="325" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Mot de passe exigé</text>
-<text x="325" y="342" font-size="12" fill="#4b5563" text-anchor="middle">→ LDAP seul</text>
+<text x="325" y="342" font-size="12" fill="#4b5563" text-anchor="middle">→ Kerberos puis LDAP</text>
 <rect x="440" y="300" width="190" height="60" rx="8" fill="#ffffff" fill-opacity="1" stroke="#9ca3af" stroke-width="1.5"/>
 <text x="535" y="325" font-size="13" fill="#1f2937" text-anchor="middle" font-weight="700">Rien exigé</text>
 <text x="535" y="342" font-size="12" fill="#4b5563" text-anchor="middle">→ connexion normale</text>

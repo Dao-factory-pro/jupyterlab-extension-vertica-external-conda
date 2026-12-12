@@ -1,7 +1,7 @@
 import { IColumn } from '../api';
 import { labels } from '../labels';
 
-export interface IFormColumn {
+interface IFormColumn {
   name: string;
   type: string;
   checked: boolean;

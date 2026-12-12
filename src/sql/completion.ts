@@ -16,7 +16,7 @@ export type CompletionKind =
   | 'snippet'
   | 'join';
 
-export interface ISqlCompletion {
+interface ISqlCompletion {
   label: string;
   /** Texte insere (identifiant quote si necessaire). */
   apply: string;
@@ -35,7 +35,7 @@ export interface ICompletionResult {
 }
 
 /** Erreurs rencontrees pendant un calcul : la premiere est affichee si la liste est vide. */
-export interface ICompletionNotes {
+interface ICompletionNotes {
   unavailable?: string;
 }
 
@@ -57,7 +57,7 @@ export interface ICompletionData {
 }
 
 /** Table ou vue trouvee, avec le schema ou l'auto-completion l'a trouvee. */
-export interface IFoundTable {
+interface IFoundTable {
   schema: string;
   name: string;
   kind: 'table' | 'view';
@@ -66,7 +66,7 @@ export interface IFoundTable {
 export const MAX_COMPLETIONS = 100;
 const MAX_QUERY_TABLES = 5;
 
-export const SQL_KEYWORDS = (
+const SQL_KEYWORDS = (
   'SELECT FROM WHERE GROUP BY HAVING ORDER LIMIT OFFSET DISTINCT ALL AS ON USING JOIN INNER LEFT RIGHT FULL OUTER ' +
   'CROSS NATURAL UNION INTERSECT EXCEPT MINUS WITH RECURSIVE AND OR NOT IN EXISTS BETWEEN LIKE ILIKE IS NULL TRUE ' +
   'FALSE CASE WHEN THEN ELSE END ASC DESC NULLS FIRST LAST OVER PARTITION ROWS RANGE UNBOUNDED PRECEDING FOLLOWING ' +
@@ -75,7 +75,7 @@ export const SQL_KEYWORDS = (
   'EXPLAIN SHOW COPY GRANT REVOKE TO WITHIN INTERVAL TIMESTAMP DATE TIME VARCHAR INTEGER NUMERIC BOOLEAN FLOAT'
 ).split(' ');
 
-export const SQL_FUNCTIONS = (
+const SQL_FUNCTIONS = (
   'COUNT SUM AVG MIN MAX STDDEV VARIANCE MEDIAN COALESCE NULLIF NVL NVL2 DECODE CAST TO_CHAR TO_DATE TO_TIMESTAMP ' +
   'TO_NUMBER DATE_TRUNC DATEDIFF DATEADD TIMESTAMPADD TIMESTAMPDIFF NOW SYSDATE CURRENT_DATE CURRENT_TIMESTAMP ' +
   'EXTRACT SUBSTR SUBSTRING LENGTH UPPER LOWER INITCAP TRIM LTRIM RTRIM REPLACE SPLIT_PART REGEXP_LIKE ' +
@@ -98,7 +98,7 @@ export interface ITableRef {
   alias?: string;
 }
 
-function unquote(part: string): string {
+export function unquote(part: string): string {
   if (part.startsWith('"')) {
     const body =
       part.endsWith('"') && part.length > 1 ? part.slice(1, -1) : part.slice(1);
@@ -206,7 +206,7 @@ export function chainBefore(before: string): string {
 }
 
 /** Decoupe `a."b.c".d` en parties, sans retirer les guillemets. */
-function splitChain(chain: string): string[] {
+export function splitChain(chain: string): string[] {
   const parts: string[] = [];
   let current = '';
   let quoted = false;
@@ -335,7 +335,7 @@ function rank(items: ISqlCompletion[], prefix: string): ISqlCompletion[] {
   const seen = new Set<string>();
   return kept
     .filter(i => {
-      const key = `${i.kind}|${i.label}`;
+      const key = `${i.kind}|${i.label}|${i.apply}`;
       return seen.has(key) ? false : (seen.add(key), true);
     })
     .slice(0, MAX_COMPLETIONS);
@@ -408,13 +408,18 @@ async function loadColumns(
   ref: { schema?: string; table: string },
   data: ICompletionData,
   defaultSchema: string,
-  notes: ICompletionNotes
+  notes: ICompletionNotes,
+  /** Recoit le schema ou la table a ete trouvee (pour ecrire `schema.table.colonne`). */
+  resolved?: { schema?: string }
 ): Promise<IColumnInfo[]> {
   const silent: ICompletionNotes = {};
   const schemas = await safe(() => data.schemas(), [] as string[], silent);
   const canonical = (name: string): string =>
     schemas.find(s => s.toLowerCase() === name.toLowerCase()) ?? name;
   const tryIn = async (schema: string): Promise<IColumnInfo[] | null> => {
+    if (resolved) {
+      resolved.schema = schema;
+    }
     try {
       return await data.columns(schema, ref.table);
     } catch {
@@ -457,7 +462,11 @@ async function loadColumns(
     );
     for (const m of matches) {
       try {
-        return await data.columns(m.schema, m.name);
+        const found = await data.columns(m.schema, m.name);
+        if (resolved) {
+          resolved.schema = m.schema;
+        }
+        return found;
       } catch {
         // on essaie la suivante
       }
@@ -536,10 +545,14 @@ async function findTables(
 }
 
 /** `SELECT * FROM schema.table` pour chaque table ou vue, sans LIMIT (EXG-L13-01 a 03). */
-function selectAllItems(rows: IFoundTable[], from: number): ISqlCompletion[] {
+function selectAllItems(
+  rows: IFoundTable[],
+  from: number,
+  aliasOf: (table: string) => string
+): ISqlCompletion[] {
   return rows.slice(0, MAX_SELECT_ALL).map(r => ({
-    label: `SELECT * FROM ${quoteIfNeeded(r.schema)}.${quoteIfNeeded(r.name)}`,
-    apply: `SELECT * FROM ${quoteIfNeeded(r.schema)}.${quoteIfNeeded(r.name)}`,
+    label: `SELECT * FROM ${quoteIfNeeded(r.schema)}.${quoteIfNeeded(r.name)} ${aliasOf(r.name)}`,
+    apply: `SELECT * FROM ${quoteIfNeeded(r.schema)}.${quoteIfNeeded(r.name)} ${aliasOf(r.name)}`,
     kind: 'snippet' as const,
     detail: labels.completionSelectAll,
     from
@@ -685,7 +698,7 @@ async function computeInner(
     rows.map(r => ({
       // Hors schema par defaut, le schema fait partie du libelle : deux tables de meme nom restent distinctes.
       label: r.schema === defaultSchema ? r.name : `${r.schema}.${r.name}`,
-      apply: `${quoteIfNeeded(r.schema)}.${name(r.name)}`,
+      apply: `${quoteIfNeeded(r.schema)}.${name(r.name)} ${aliasOf(r.name)}`,
       kind: r.kind,
       detail: `${r.kind === 'view' ? labels.completionView : labels.completionTable} \u00b7 ${r.schema}`
     }));
@@ -722,6 +735,14 @@ async function computeInner(
       text.slice(pos, bounds.end)
   );
   const maskedBefore = maskText(text.slice(0, pos - chain.length));
+  // Alias court ajoute a toute table inseree : jamais un nom deja pris par la requete (D-106).
+  const aliasOf = (table: string): string =>
+    makeAlias(
+      table,
+      new Set(refs.map(r => (r.alias ?? r.table).toLowerCase())),
+      refs.filter(r => !r.alias).map(r => r.table),
+      RESERVED
+    );
   if (qualifiers.length === 0 && prefix === '') {
     const join = joinContext(maskedBefore);
     if (join) {
@@ -751,7 +772,8 @@ async function computeInner(
       const snippets = atQueryStart(text, pos, chain)
         ? selectAllItems(
             wanted.map(r => ({ ...r, schema })),
-            pos - chain.length
+            pos - chain.length,
+            aliasOf
           )
         : [];
       const exact = new Set(
@@ -767,7 +789,12 @@ async function computeInner(
           )
           .map(s => s.label)
       );
-      const ranked = rank([...tableItems(rows), ...snippets], prefix);
+      // Table ajoutee apres FROM / JOIN : l'alias suit le nom (D-106).
+      const asTable = /\b(?:from|join)\s+$/i.test(maskedBefore);
+      const tables = tableItems(rows).map(i =>
+        asTable ? { ...i, apply: `${i.apply} ${aliasOf(i.label)}` } : i
+      );
+      const ranked = rank([...tables, ...snippets], prefix);
       ranked.sort(
         (a, b) => Number(exact.has(b.label)) - Number(exact.has(a.label))
       );
@@ -815,7 +842,7 @@ async function computeInner(
     const rows = await findTables(data, defaultSchema, prefix, notes);
     items.push(...qualifiedTableItems(rows));
     if (startQuery) {
-      const snippets = selectAllItems(rows, from);
+      const snippets = selectAllItems(rows, from, aliasOf);
       items.push(...snippets);
       rows.forEach((r, i) => {
         if (r.name.toLowerCase() === prefix.toLowerCase() && snippets[i]) {
@@ -833,8 +860,18 @@ async function computeInner(
         ? `${labels.completionAliasOf} ${ref.table}`
         : labels.completionQueryTable
     });
-    const cols = await loadColumns(ref, data, defaultSchema, notes);
-    items.push(...columnItems(cols, ref.table));
+    const resolved: { schema?: string } = {};
+    const cols = await loadColumns(ref, data, defaultSchema, notes, resolved);
+    // Colonne ecrite avec son origine : l'alias s'il existe, sinon `schema.table` (D-105).
+    const qualifier = ref.alias
+      ? quoteIfNeeded(ref.alias)
+      : `${quoteIfNeeded(ref.schema ?? resolved.schema ?? defaultSchema)}.${quoteIfNeeded(ref.table)}`;
+    items.push(
+      ...columnItems(cols, ref.table).map(i => ({
+        ...i,
+        apply: `${qualifier}.${i.apply}`
+      }))
+    );
   }
   const ranked = rank(items, prefix);
   ranked.sort((a, b) => {

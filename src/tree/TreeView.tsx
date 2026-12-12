@@ -141,11 +141,26 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
       aria-label={labels.treeLabel}
       onKeyDown={onKeyDown}
     >
-      {visible.map(({ node, level }, index) => {
+      {visible.map(({ node, level, section }, index) => {
+        const heading =
+          section && section !== visible[index - 1]?.section
+            ? section === 'pinned'
+              ? labels.sectionPinned
+              : labels.sectionOthers
+            : null;
         const expandable = model.isExpandable(node);
         const icon = ICONS[node.type];
         return (
           <li key={node.id} role="none" className="jp-VerticaExplorer-item">
+            {heading && (
+              <div
+                className="jp-VerticaExplorer-sectionHeading"
+                role="presentation"
+                data-section={section}
+              >
+                {heading}
+              </div>
+            )}
             <div
               role="treeitem"
               data-node-id={node.id}
@@ -218,7 +233,27 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
                   ? labels.loading
                   : node.label}
               </span>
+              {node.type === 'schema' && model.isPinned(node.label) && (
+                <span
+                  className="jp-VerticaExplorer-pinMark"
+                  role="img"
+                  title={labels.schemaPinned}
+                  aria-label={labels.schemaPinned}
+                >
+                  📌
+                </span>
+              )}
               {node.type === 'schema' &&
+                model.refreshingSchemas.has(node.label) && (
+                  <span
+                    className="jp-VerticaExplorer-spinner jp-VerticaExplorer-refreshSpinner"
+                    role="img"
+                    title={labels.schemaRefreshing}
+                    aria-label={labels.schemaRefreshing}
+                  />
+                )}
+              {node.type === 'schema' &&
+                !model.refreshingSchemas.has(node.label) &&
                 model.columnsCached(node.path.schema as string) && (
                   <span
                     className="jp-VerticaExplorer-cachedDot"

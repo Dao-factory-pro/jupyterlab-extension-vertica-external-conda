@@ -1,3 +1,4 @@
+import { Observable } from '../observable';
 import {
   ICatalogStatus,
   IApiError,
@@ -46,7 +47,12 @@ export interface ITreeNode {
 export interface IVisibleNode {
   node: ITreeNode;
   level: number;
+  /** Section d'un schema (niveau 1) quand des schemas sont epingles (EXG-L3-11). */
+  section?: 'pinned' | 'others';
 }
+
+/** Perimetre du filtre : tous les schemas ou seulement les schemas epingles (EXG-L3-11). */
+export type Perimeter = 'all' | 'pinned';
 
 export interface ITreeOptions {
   api: IExplorerApi;
@@ -60,6 +66,11 @@ export interface ITreeOptions {
   };
   /** Ouvre la boite d'authentification (lot 14) ; vrai si la connexion est authentifiee. */
   authenticate?: (connection: string) => Promise<boolean>;
+  /** Persistance des schemas epingles, par connexion (EXG-L3-11). */
+  pinStorage?: {
+    get(): Promise<Record<string, string[]>>;
+    set(value: Record<string, string[]>): Promise<void>;
+  };
   searchDelayMs?: number;
   searchLimit?: number;
   minSearchLength?: number;
@@ -85,7 +96,7 @@ export interface IFilterScope {
   columns: boolean;
 }
 
-export function scopeOf(kind: ScopeKind): IFilterScope {
+function scopeOf(kind: ScopeKind): IFilterScope {
   const all = kind === 'all';
   return {
     schemas: all || kind === 'schema',
@@ -96,11 +107,9 @@ export function scopeOf(kind: ScopeKind): IFilterScope {
 }
 
 /** Plafonds (EXG-L3-12, EXG-L3-13). */
-export const MAX_SCHEMA_OBJECTS = 20000;
-export const MAX_CONTEXT_COLUMN_HITS = 200;
-export const MAX_AUTO_EXPANDED_TABLES = 30;
-
-const ROOT = 'root';
+const MAX_SCHEMA_OBJECTS = 20000;
+const MAX_CONTEXT_COLUMN_HITS = 200;
+const MAX_AUTO_EXPANDED_TABLES = 30;
 
 const idSchema = (s: string) => `s:${s}`;
 const idGroup = (s: string, k: ObjectKind) => `g:${s}:${k}`;
@@ -134,7 +143,7 @@ function blank(
  * Modele de l'arbre : etat, chargement paresseux, pagination, recherche, clavier.
  * Independant de React : testable sans DOM.
  */
-export class TreeModel {
+export class TreeModel extends Observable {
   readonly nodes = new Map<string, ITreeNode>();
   connections: string[] = [];
   connection = '';
@@ -163,16 +172,18 @@ export class TreeModel {
   } = { open: false, loading: false, status: null, error: null };
   private _statusTimer: ReturnType<typeof setTimeout> | null = null;
   scopeKind: ScopeKind = 'all';
-  /** Schema auquel le filtre est limite par un double-clic ; null = tous les schemas (EXG-L3-11). */
-  filterSchema: string | null = null;
+  /** Schemas dont l'actualisation (clic droit) est en cours. */
+  refreshingSchemas = new Set<string>();
+  /** Schemas epingles de la connexion, en haut de la liste (EXG-L3-11). */
+  pinned: string[] = [];
+  /** Perimetre du filtre : tous les schemas ou les schemas epingles (EXG-L3-11). */
+  perimeter: Perimeter = 'all';
+  private _pins: Record<string, string[]> | null = null;
   /** Schema en cours de chargement complet (EXG-L3-12) et plafond atteint. */
   loadingAll: string | null = null;
   loadCapped = false;
   /** Tables concernees par la recherche de colonnes depassent le seuil de depliage. */
   columnsOverflow = false;
-  version = 0;
-
-  private _listeners = new Set<() => void>();
   private _activated = new Set<(node: ITreeNode) => void>();
   private _doubleClicked = new Set<(node: ITreeNode) => void>();
   private _sqlRequested = new Set<() => void>();
@@ -181,16 +192,11 @@ export class TreeModel {
   private _searchTimer: ReturnType<typeof setTimeout> | null = null;
   private _searchSeq = 0;
 
-  constructor(private _options: ITreeOptions) {}
+  constructor(private _options: ITreeOptions) {
+    super();
+  }
 
   // ------------------------------------------------------------------ abonnements
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
   /** Redessine le panneau sans changer l'etat (changement de langue). */
   refreshView(): void {
     this._emit();
@@ -224,11 +230,6 @@ export class TreeModel {
     }
     this.select(id);
     this._doubleClicked.forEach(l => l(node));
-  }
-
-  private _emit(): void {
-    this.version++;
-    this._listeners.forEach(l => l());
   }
 
   updateOptions(
@@ -285,7 +286,8 @@ export class TreeModel {
     this.rootError = null;
     this.rootStatus = 'idle';
     this.selectedId = null;
-    this.filterSchema = null;
+    this.pinned = [];
+    this.perimeter = 'all';
     this.catalogDetails = {
       open: false,
       loading: false,
@@ -298,6 +300,12 @@ export class TreeModel {
       return;
     }
     void this._options.storage?.set(name).catch(() => undefined);
+    const epoch = this._epoch;
+    const pins = await this._loadPins();
+    if (!this._current(epoch)) {
+      return;
+    }
+    this.pinned = [...(pins[name] ?? [])];
     await this._loadRoot();
     void this.loadCatalogStatus();
   }
@@ -392,19 +400,26 @@ export class TreeModel {
     if (!this.connection) {
       return;
     }
+    // Indicateur d'actualisation sur la ligne du schema (remplace le voyant de cache le temps du travail).
+    this.refreshingSchemas.add(schema);
+    this._emit();
     try {
-      this.catalogStatus = await this._options.api.refreshSchemaCatalog(
-        this.connection,
-        schema
-      );
-    } catch (error) {
-      this.catalogStatusError = toApiError(error);
+      try {
+        this.catalogStatus = await this._options.api.refreshSchemaCatalog(
+          this.connection,
+          schema
+        );
+      } catch (error) {
+        this.catalogStatusError = toApiError(error);
+        return;
+      }
+      bumpCatalogGeneration();
+      await this.refresh(idSchema(schema));
+      void this.loadCatalogStatus();
+    } finally {
+      this.refreshingSchemas.delete(schema);
       this._emit();
-      return;
     }
-    bumpCatalogGeneration();
-    await this.refresh(idSchema(schema));
-    void this.loadCatalogStatus();
   }
 
   // ------------------------------------------------------------------ chargement
@@ -447,12 +462,14 @@ export class TreeModel {
       if (this.selectedId && !this.nodes.has(this.selectedId)) {
         this.selectedId = null;
       }
-      // Le schema auquel le filtre est limite a disparu : retour a « tous les schemas ».
-      if (
-        this.filterSchema !== null &&
-        !this.nodes.has(idSchema(this.filterSchema))
-      ) {
-        this.filterSchema = null;
+      // Un schema epingle qui a disparu est retire des epingles.
+      const gone = this.pinned.filter(n => !this.nodes.has(idSchema(n)));
+      if (gone.length > 0) {
+        this.pinned = this.pinned.filter(n => !gone.includes(n));
+        if (this.pinned.length === 0) {
+          this.perimeter = 'all';
+        }
+        this._savePins();
       }
     } catch (error) {
       if (!this._current(epoch)) {
@@ -898,19 +915,87 @@ export class TreeModel {
     this._refilter();
   }
 
-  /** Schema auquel le filtre est limite, ou null pour tous les schemas (EXG-L3-11). */
-  contextSchema(): string | null {
-    const schema = this.filterSchema;
-    return schema !== null && this.nodes.has(idSchema(schema)) ? schema : null;
+  private async _loadPins(): Promise<Record<string, string[]>> {
+    if (this._pins === null) {
+      try {
+        this._pins = (await this._options.pinStorage?.get()) ?? {};
+      } catch {
+        this._pins = {};
+      }
+    }
+    return this._pins;
   }
 
-  /** Limite le filtre a `schema` (double-clic sur un schema) ; `null` le retire (la croix). */
-  setFilterSchema(schema: string | null): void {
-    if (schema !== null && !this.nodes.has(idSchema(schema))) {
+  private _savePins(): void {
+    if (!this.connection) {
       return;
     }
-    this.filterSchema = schema;
+    const pins = { ...(this._pins ?? {}) };
+    if (this.pinned.length > 0) {
+      pins[this.connection] = this.pinned;
+    } else {
+      delete pins[this.connection];
+    }
+    this._pins = pins;
+    void this._options.pinStorage?.set(pins).catch(() => undefined);
+  }
+
+  /** Epingles modifiees dans les reglages (a la main ou depuis une autre fenetre). */
+  applyPins(pins: Record<string, string[]>): void {
+    this._pins = pins ?? {};
+    if (!this.connection || this.rootStatus !== 'loaded') {
+      return;
+    }
+    const wanted = (this._pins[this.connection] ?? []).filter(n =>
+      this.nodes.has(idSchema(n))
+    );
+    if (wanted.join('\u0000') === this.pinned.join('\u0000')) {
+      return;
+    }
+    this.pinned = wanted;
+    if (wanted.length === 0) {
+      this.perimeter = 'all';
+    }
     this._refilter();
+  }
+
+  isPinned(schema: string): boolean {
+    return this.pinned.includes(schema);
+  }
+
+  /** Epingle (ou desepingle) un schema : il remonte en haut de la liste (EXG-L3-11). */
+  togglePin(schema: string): void {
+    if (!this.nodes.has(idSchema(schema))) {
+      return;
+    }
+    this.pinned = this.isPinned(schema)
+      ? this.pinned.filter(n => n !== schema)
+      : [...this.pinned, schema];
+    this._savePins();
+    // Plus aucun schema epingle : le perimetre « epingles » n'a plus de sens.
+    if (this.pinned.length === 0) {
+      this.perimeter = 'all';
+    }
+    this._refilter();
+  }
+
+  setPerimeter(perimeter: Perimeter): void {
+    this.perimeter =
+      perimeter === 'pinned' && this.pinned.length > 0 ? 'pinned' : 'all';
+    this._refilter();
+  }
+
+  /** Schemas epingles, dans l'ordre de la liste. */
+  pinnedSchemas(): string[] {
+    return this.rootChildren
+      .map(id => this.nodes.get(id))
+      .filter((n): n is ITreeNode => !!n && this.isPinned(n.label))
+      .map(n => n.label);
+  }
+
+  /** Schemas du perimetre quand il est limite aux epingles, sinon null (EXG-L3-11). */
+  contextSchemas(): string[] | null {
+    return this.perimeter === 'pinned' ? this.pinnedSchemas() : null;
   }
 
   private _refilter(): void {
@@ -937,7 +1022,7 @@ export class TreeModel {
     this.columnsOverflow = false;
     this.loadCapped = false;
     const min = this._options.minSearchLength ?? 2;
-    const ctx = this.filtering ? this.contextSchema() : null;
+    const ctx = this.filtering ? this.contextSchemas() : null;
     const { tables, views, columns } = this.scope;
     const serverScope = tables || views || columns;
     if (!this.connection || !this.filtering) {
@@ -945,7 +1030,7 @@ export class TreeModel {
       return;
     }
     if (ctx && serverScope) {
-      void this.loadAll(ctx);
+      void this._loadAllSeq(ctx);
     }
     this._emit();
     if (text.trim().length < min || !serverScope) {
@@ -978,7 +1063,7 @@ export class TreeModel {
 
   private async _runSearch(q: string, seq: number): Promise<void> {
     const epoch = this._epoch;
-    const ctx = this.contextSchema();
+    const ctx = this.contextSchemas();
     const stale = () => seq !== this._searchSeq || !this._current(epoch);
     const { api, searchLimit, includeSystem } = this._options;
     const limit = searchLimit ?? 100;
@@ -986,17 +1071,22 @@ export class TreeModel {
     this._emit();
     try {
       if (ctx) {
-        const hits = await api.searchColumns(
-          this.connection,
-          q,
-          MAX_CONTEXT_COLUMN_HITS,
-          ctx,
-          includeSystem
-        );
-        if (stale()) {
-          return;
+        const hits: IColumnSearchItem[] = [];
+        for (const schema of ctx) {
+          hits.push(
+            ...(await api.searchColumns(
+              this.connection,
+              q,
+              MAX_CONTEXT_COLUMN_HITS,
+              schema,
+              includeSystem
+            ))
+          );
+          if (stale()) {
+            return;
+          }
         }
-        this.columnResults = hits;
+        this.columnResults = hits.slice(0, MAX_CONTEXT_COLUMN_HITS);
         await this._expandColumnHits(ctx, seq);
         if (stale()) {
           return;
@@ -1032,19 +1122,26 @@ export class TreeModel {
   }
 
   /** Charge les colonnes des tables concernees (30 au plus) pour les deplier (EXG-L3-13). */
-  private async _expandColumnHits(schema: string, seq: number): Promise<void> {
-    await this.loadAll(schema);
+  private async _expandColumnHits(
+    schemas: string[],
+    seq: number
+  ): Promise<void> {
+    await this._loadAllSeq(schemas);
     if (seq !== this._searchSeq) {
       return;
     }
     const keys = Array.from(
-      new Set(this.columnResults.map(h => `${h.kind}\u0000${h.object}`))
+      new Set(
+        this.columnResults.map(
+          h => `${h.schema}\u0000${h.kind}\u0000${h.object}`
+        )
+      )
     );
     this.columnsOverflow = keys.length > MAX_AUTO_EXPANDED_TABLES;
     const nodes = keys
       .slice(0, MAX_AUTO_EXPANDED_TABLES)
       .map(k => {
-        const [kind, name] = k.split('\u0000');
+        const [schema, kind, name] = k.split('\u0000');
         return this.nodes.get(idObject(schema, kind as ObjectKind, name));
       })
       .filter((n): n is ITreeNode => !!n);
@@ -1056,6 +1153,12 @@ export class TreeModel {
         }
       })
     );
+  }
+
+  private async _loadAllSeq(schemas: string[]): Promise<void> {
+    for (const schema of schemas) {
+      await this.loadAll(schema);
+    }
   }
 
   /** Charge un schema en entier (toutes les pages, plafond 20 000) pour le filtrer (EXG-L3-12). */
@@ -1122,18 +1225,21 @@ export class TreeModel {
 
   // ------------------------------------------------------------------ vue aplatie
   /** Le noeud correspond-il au texte selon la portee cochee ? (EXG-L3-05) */
-  private _matches(node: ITreeNode, ctx: string | null): boolean {
+  private _matches(node: ITreeNode, ctx: string[] | null): boolean {
     const needle = this.filterText.trim().toLowerCase();
     const hit = node.label.toLowerCase().includes(needle);
     switch (node.type) {
       case 'schema':
-        return this.scope.schemas && !ctx && hit;
+        return this.scope.schemas && hit;
       case 'table':
       case 'view':
         return (
           ((node.type === 'table' ? this.scope.tables : this.scope.views) &&
             hit) ||
-          (this.scope.columns && ctx !== null && this._isColumnHit(node))
+          (this.scope.columns &&
+            ctx !== null &&
+            ctx.includes(node.path.schema ?? '') &&
+            this._isColumnHit(node))
         );
       case 'column':
         return this.scope.columns && hit;
@@ -1152,7 +1258,7 @@ export class TreeModel {
     );
   }
 
-  private _hasMatch(node: ITreeNode, ctx: string | null): boolean {
+  private _hasMatch(node: ITreeNode, ctx: string[] | null): boolean {
     if (this._matches(node, ctx)) {
       return true;
     }
@@ -1162,34 +1268,66 @@ export class TreeModel {
     });
   }
 
-  /** Noeuds visibles, dans l'ordre d'affichage (filtre local applique). */
+  /**
+   * Noeuds visibles, dans l'ordre d'affichage (filtre local applique).
+   * - Les schemas epingles forment une section en haut de la liste (EXG-L3-11).
+   * - Avec le perimetre « epingles », seuls ces schemas sont listes, avec ou sans texte saisi.
+   * - Un niveau n'est filtre que si son type est dans la portee : « Schemas » ne filtre que la liste des schemas, et
+   *   « Tables » ou « Vues » ne filtrent pas les colonnes (EXG-L3-05).
+   */
   visibleNodes(): IVisibleNode[] {
     const filtering = this.filtering;
-    const ctx = filtering ? this.contextSchema() : null;
+    const ctx = this.contextSchemas();
+    const { tables, views, columns } = this.scope;
+    const filterContent = filtering && (tables || views || columns);
     const out: IVisibleNode[] = [];
-    const walk = (ids: string[], level: number): void => {
+    const walk = (
+      ids: string[],
+      level: number,
+      section?: 'pinned' | 'others'
+    ): void => {
       for (const id of ids) {
         const node = this.nodes.get(id);
         if (!node) {
           continue;
         }
-        if (filtering) {
-          if (ctx && level === 1) {
-            if (node.id !== idSchema(ctx)) {
-              continue;
-            }
-          } else if (node.type !== 'more' && !this._hasMatch(node, ctx)) {
+        if (level === 1) {
+          if (filtering && !this._hasMatch(node, ctx)) {
             continue;
           }
+        } else if (
+          filterContent &&
+          node.type !== 'more' &&
+          !(node.type === 'column' && !columns) &&
+          !this._hasMatch(node, ctx)
+        ) {
+          continue;
         }
-        out.push({ node, level });
-        const open = node.expanded || (filtering && node.childIds.length > 0);
+        out.push(section ? { node, level, section } : { node, level });
+        // Un noeud s'ouvre de lui-meme seulement si ses enfants peuvent correspondre.
+        const childrenMatch =
+          node.type === 'table' || node.type === 'view' ? columns : true;
+        const open =
+          node.expanded ||
+          (filterContent && childrenMatch && node.childIds.length > 0);
         if (open && node.childIds.length > 0) {
-          walk(node.childIds, level + 1);
+          walk(node.childIds, level + 1, section);
         }
       }
     };
-    walk(this.rootChildren, 1);
+    const pinned = this.pinnedSchemas().map(idSchema);
+    if (pinned.length === 0) {
+      walk(this.rootChildren, 1);
+    } else {
+      walk(pinned, 1, 'pinned');
+      if (this.perimeter === 'all') {
+        walk(
+          this.rootChildren.filter(id => !pinned.includes(id)),
+          1,
+          'others'
+        );
+      }
+    }
     return out;
   }
 
@@ -1340,7 +1478,7 @@ export class TreeModel {
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
     }
-    this._listeners.clear();
+    this._clearListeners();
     this._activated.clear();
     this._doubleClicked.clear();
     this._sqlRequested.clear();
@@ -1348,5 +1486,3 @@ export class TreeModel {
     this._epoch++;
   }
 }
-
-export { ROOT as ROOT_ID };

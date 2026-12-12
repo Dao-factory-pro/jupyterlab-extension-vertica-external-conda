@@ -12,8 +12,9 @@ ROOT = Path(__file__).resolve().parent.parent
 RECETTE = (ROOT / "conda-recipe" / "meta.yaml").read_text(encoding="utf-8")
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
-# Paquets présents dans la recette sans être des dépendances du projet (versions de l'hôte).
-HORS_PYPROJECT = {"python", "jupyterlab", "pip", "nodejs"}
+# Paquets présents dans la recette sans être des dépendances du projet (versions de l'hôte, et
+# bibliothèques natives Kerberos que pip ne sait pas fournir, D-101).
+HORS_PYPROJECT = {"python", "jupyterlab", "pip", "nodejs", "pykerberos", "krb5"}
 
 
 def _norm(spec: str) -> str:

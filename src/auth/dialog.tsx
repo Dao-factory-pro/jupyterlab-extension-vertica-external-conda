@@ -7,7 +7,7 @@ import { labels } from '../labels';
 import { sansTicketKerberos } from './ticket';
 
 /** Memoire du login seulement (jamais le mot de passe). */
-export interface ILoginStore {
+interface ILoginStore {
   get(): Promise<string | null>;
   set(value: string): Promise<void>;
 }

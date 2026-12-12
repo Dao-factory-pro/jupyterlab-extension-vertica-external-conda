@@ -1,7 +1,6 @@
 import * as React from 'react';
 
-import { Elapsed } from '../elapsed';
-import { ErrorBlock } from '../errors';
+import { RunStatus } from '../run-status';
 import { HelpButton } from '../help';
 import { labels } from '../labels';
 import { VirtualGrid } from '../table/Grid';
@@ -157,27 +156,11 @@ export function PreviewView(props: {
       )}
 
       <div className="jp-VerticaExplorer-previewBody">
-        {controller.status === 'running' && (
-          <div
-            className="jp-VerticaExplorer-status"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="jp-VerticaExplorer-spinner" aria-hidden="true" />
-            {labels.previewRunning} <Elapsed />
-          </div>
-        )}
-        {controller.status === 'cancelled' && (
-          <div className="jp-VerticaExplorer-empty" role="status">
-            {labels.previewCancelled}
-          </div>
-        )}
-        {controller.status === 'error' && controller.error && (
-          <ErrorBlock
-            error={controller.error}
-            onRetry={() => void controller.run()}
-          />
-        )}
+        <RunStatus
+          status={controller.status}
+          error={controller.error}
+          onRetry={() => void controller.run()}
+        />
         {controller.status === 'done' && result && result.rowCount === 0 && (
           <div className="jp-VerticaExplorer-empty" role="status">
             {labels.previewEmpty}

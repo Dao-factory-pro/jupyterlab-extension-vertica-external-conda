@@ -148,3 +148,53 @@ describe('CA-L13-20 le message n’apparaît que si rien n’est trouvé', () =>
     expect(r.notice).toContain('Objet introuvable');
   });
 });
+
+describe('CA-L8-20 colonnes proposées avec leur origine (D-105)', () => {
+  const applyOf = async (text: string, label: string) =>
+    (await complete(text)).items.find(
+      i => i.kind === 'column' && i.label === label
+    )?.apply;
+
+  it('privilégie l’alias de la table', async () => {
+    const text = 'SELECT no FROM public.divers d';
+    const r = await computeCompletions(text, 'SELECT no'.length, DATA, {
+      defaultSchema: 'public'
+    });
+    expect(r.items.find(i => i.label === 'nom')?.apply).toBe('d.nom');
+  });
+
+  it('sans alias, écrit schéma.table.colonne (schéma par défaut ou trouvé ailleurs)', async () => {
+    const sql = (t: string, pos: number) =>
+      computeCompletions(t, pos, DATA, { defaultSchema: 'public' });
+    const a = 'SELECT no FROM public.divers';
+    expect((await sql(a, 9)).items.find(i => i.label === 'nom')?.apply).toBe(
+      'public.divers.nom'
+    );
+    const b = 'SELECT no FROM Clients'; // table sans schéma, trouvée dans Ventes
+    expect((await sql(b, 9)).items.find(i => i.label === 'nom')?.apply).toBe(
+      '"Ventes"."Clients".nom' // casse exacte : identifiants entre guillemets
+    );
+  });
+
+  it('une colonne de même nom dans deux tables reste proposée deux fois', async () => {
+    const text = 'SELECT id FROM Ventes.Clients c JOIN Ventes.Commandes o';
+    const r = await computeCompletions(text, 9, DATA, {
+      defaultSchema: 'public'
+    });
+    const ids = r.items.filter(i => i.kind === 'column' && i.label === 'id');
+    expect(ids.map(i => i.apply).sort()).toEqual(['c.id', 'o.id']);
+  });
+
+  it('après un qualificatif saisi, le nom reste nu', async () => {
+    expect(
+      await applyOf('SELECT d. FROM public.divers d', 'nom')
+    ).toBeUndefined();
+    const r = await computeCompletions(
+      'SELECT d.no FROM public.divers d',
+      'SELECT d.no'.length,
+      DATA,
+      { defaultSchema: 'public' }
+    );
+    expect(r.items.find(i => i.label === 'nom')?.apply).toBe('nom');
+  });
+});

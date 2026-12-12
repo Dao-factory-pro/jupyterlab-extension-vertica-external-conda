@@ -117,6 +117,8 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | développer, lancer les tests | [CONTRIBUTING](../CONTRIBUTING.md) |
 | connaître les bibliothèques utilisées et pourquoi | [dépendances](dependances.md) |
 | savoir ce qui a changé | [CHANGELOG](../CHANGELOG.md) |
+| connaître les règles de travail (humain ou IA) | [AGENTS](../AGENTS.md) |
+| une présentation du dépôt en quelques lignes | [README](../README.md) |
 
 ## 9. Où en est-on
 
@@ -134,7 +136,7 @@ Ce qui n'est **pas** établi aujourd'hui, et où c'est suivi :
 | Durée et mémoire du chargement de ≈ 100 000 colonnes | jamais mesurées sur le Vertica réel | B25, B26, [Q-28](questions-ouvertes.md) |
 | Colonnes jamais chargées pour tout le catalogue | seuls les schémas ouverts le sont (lot 21, D-92) ; la recherche de colonnes « partout » ne porte que sur eux | B44 |
 | Perte d'auto-complétion « sans explication » | cause exacte non reproduite ; une explication s'affiche désormais | [P-20](problemes-interface.md), B22 |
-| Réponse réelle de Vertica à la sonde d'authentification | simulée ; en cas de doute, Kerberos puis LDAP | B23 |
+| Réponse réelle de Vertica à la sonde d'authentification | simulée ; Kerberos puis LDAP dans tous les cas | B23 |
 | Authentification d'entreprise (Kerberos, OAuth) via le fichier de connexions | jamais jouée en réel | B7 |
 | Droits restreints (sans `v_monitor`, sans création de schéma) | jamais jouée | B8 |
 | Installation sur RHEL 9 / conda de la machine cible | jamais jouée | B9 |
@@ -150,10 +152,6 @@ Ce qui n'est **pas** établi aujourd'hui, et où c'est suivi :
 Documents de référence : [vision](00-vision.md) · [architecture](01-architecture.md) · [règles transverses](02-regles-transverses.md) ·
 [stratégie de tests](03-strategie-tests.md) · [cache du catalogue](cache-catalogue.md) · [sécurité réseau](securite-reseau.md) ·
 [exploration du catalogue](exploration-catalogue.md) · [dépendances](dependances.md).
-
-Archives (terminées, gardées pour mémoire) : [audit UX](archives/audit-ux.md) · [refonte graphique](archives/refonte-graphique.md).
-
-À la racine : [README](../README.md) · [AGENTS](../AGENTS.md) · [CONTRIBUTING](../CONTRIBUTING.md) · [RELEASE](../RELEASE.md).
 
 ### Vocabulaire des identifiants
 

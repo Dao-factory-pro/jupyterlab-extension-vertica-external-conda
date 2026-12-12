@@ -407,7 +407,7 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   le texte dans l'éditeur, **rien dans l'historique** (pas même le brouillon remplacé : lecture littérale de la demande ; le
   rappel depuis l'historique garde, lui, le brouillon). Remplace EXG-L8-09 (choix du texte lancé) et EXG-L9-06/07 (chargement).
 - **D-60** — 2026-11-27 — **Lot 12 : mise en œuvre de l'audit UX** (accord de l'utilisateur sur l'ensemble des propositions de
-  `docs/archives/audit-ux.md`, y compris les libellés G1 qu'il avait lui-même fixés au lot 10). Choix notables : *recherche* (C1) : les
+  l'audit UX, y compris les libellés G1 qu'il avait lui-même fixés au lot 10). Choix notables : *recherche* (C1) : les
   deux sources restent distinctes (arbre filtré des schémas chargés, résultats des autres schémas) parce qu'elles viennent de
   données différentes ; on les rend lisibles (groupes, terme en gras, libellé de l'arbre) plutôt que de remplacer l'arbre.
   *Copie* (E1) : sélection en coordonnées d'affichage (suit filtre et tri), TSV collable dans un tableur, NULL vide ; menu
@@ -492,8 +492,7 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
 - **D-71** — 2026-12-02 — **Revue de la documentation et abandon du docx** : (1) la synthèse `docs/synthese-spec.docx` (générée) est
   abandonnée au profit de `docs/synthese.md`, point d'entrée humain avec neuf schémas SVG **générés** par `tools/build_schemas.py` ;
   (2) `tests/test_documentation.py` vérifie que les schémas sont à jour, que les liens relatifs existent et que la synthèse renvoie vers
-  chaque document ; (3) `docs/cache-catalogue.md` décrit le cache ; (4) l'audit UX et la refonte graphique sont archivés
-  (`docs/archives/`) ; (5) `questions-ouvertes.md` ne garde que les questions ouvertes (Q-26 à Q-29 ajoutées) ; (6) `A-TESTER.md` est
+  chaque document ; (3) `docs/cache-catalogue.md` décrit le cache ; (4) l'audit UX et la refonte graphique, terminés, sont retirés (historique git) ; (5) `questions-ouvertes.md` ne garde que les questions ouvertes (Q-26 à Q-29 ajoutées) ; (6) `A-TESTER.md` est
   un seul tableau trié ; (7) `README.md`, `AGENTS.md`, `CONTRIBUTING.md`, vision, architecture, règles transverses et installation sont
   remis à jour (routes d'authentification et de cache, règle d'insertion, RT-20 et RT-21). **Constat** : les lectures du catalogue et
   les requêtes d'une connexion partagent un seul verrou (D-10) ; une requête lancée pendant un chargement peut échouer en
@@ -595,3 +594,62 @@ Les décisions anciennes restent lisibles telles quelles ; ce tableau dit **laqu
   `python` < 3.14 : ce sont les versions avec lesquelles le build a réussi ; une version plus récente de `conda` échouait
   (`No module named 'conda'` pendant la transaction de build, conda-pypi). Le build `make wheel` et `make package` restent
   disponibles en local.
+- **D-98** — 2026-12-11 — **Filtre de l'arbre : portée *Schémas* et schéma limité** (demande de l'utilisateur) : avec la portée *Schémas*, le
+  texte saisi ne filtre que la liste des schémas, leur contenu reste entier et rien ne s'ouvre de lui-même ; quand le filtre est limité à
+  un schéma (clic droit), seul ce schéma est affiché dans la liste, **même sans texte saisi**. Modifie EXG-L3-05 et EXG-L3-11 ;
+  CA-L3-21 et CA-L3-22 ajoutés.
+- **D-99** — 2026-12-11 — **Filtre de l'arbre : un niveau n'est filtré que si son type est dans la portée** (suite de D-98, demande de
+  l'utilisateur) : avec les portées *Tables* ou *Vues*, les colonnes d'une table ouverte ne sont plus masquées par le texte saisi, et
+  les tables ne s'ouvrent pas d'elles-mêmes ; seule la portée *Colonnes* filtre les colonnes. Complète EXG-L3-05 ; CA-L3-23 ajouté.
+- **D-100** — 2026-12-11 — **Schémas épinglés, en remplacement de « Limiter le filtre à ce schéma »** (demande de l'utilisateur ; remplace D-52 et
+  D-53, et réintroduit une notion d'épingle que D-49 avait retirée sous une autre forme) : l'action de menu contextuel « Épingler ce schéma »
+  (commande `vertica-explorer:pin-schema`, bascule « Désépingler ») fait remonter le schéma dans une section « Épinglés » en tête de liste ;
+  le sélecteur de périmètre sous la recherche choisit *Tous les schémas* ou *Schémas épinglés (n)*. Hypothèses retenues : épingles
+  **propres à chaque connexion** et mémorisées dans les **réglages utilisateur** (`pinnedSchemas`, communs à tous les espaces de travail, modifiables à la main ou préremplis par `overrides.json`), plusieurs schémas épinglables,
+  ordre de la liste, retour automatique à *Tous* quand la dernière épingle est retirée, recherche de colonnes serveur schéma par schéma
+  (plafond 200 au total). Modifie EXG-L3-05, 11 à 14 ; CA-L3-13, 14, 16, 17 et 22 réécrits ; D-98 (« schéma limité ») est caduc pour
+  la partie limitation.
+- **D-101** — 2026-12-11 — **Kerberos, dépendance du paquet conda** (demande de l'utilisateur : Kerberos devient la seule méthode d'authentification) :
+  `pykerberos` (module `kerberos`) et `krb5` (GSSAPI, `kinit`, `klist`) rejoignent `requirements.run` de `conda-recipe/meta.yaml` ; ils restent
+  hors de `pyproject.toml` (natifs, compilation par pip) et sont exemptés dans `tests/test_double_build.py`. Une installation conda n'a plus à les
+  ajouter à la main. **Non fait à ce stade** : le retrait de LDAP et de la négociation (lot 14) ; le code et les specs gardent LDAP.
+- **D-102** — 2026-12-11 — **Kerberos en première intention, LDAP en secours** (demande de l'utilisateur, suite de D-101) : `methods_for` renvoie
+  Kerberos puis LDAP pour toute réponse de la sonde (Kerberos, mot de passe, inconnu), au lieu d'une seule méthode selon la sonde. Les règles
+  d'échec ne changent pas (un seul essai par méthode ; mot de passe refusé par `kinit` ou LDAP = arrêt). `aucune` et OAuth sont inchangés.
+  Modifie EXG-L14-04 et CA-L14-01. La sonde reste : elle alimente l'indication de la boîte et distingue « aucune » et OAuth.
+- **D-103** — 2026-12-11 — **« Changer de dossier… » ne s'empile plus** (bug signalé par l'utilisateur) : JupyterLab met les boîtes de dialogue en
+  file d'attente, donc le sélecteur de dossiers lancé depuis la boîte « Enregistrer sous » ne s'affichait qu'après la fermeture de celle-ci, et
+  chaque clic en ajoutait un. La boîte se ferme maintenant à ce clic (un seul envoi), le sélecteur s'ouvre, puis la boîte revient avec le nom
+  et le dossier choisi. Modifie EXG-L12-03 ; CA-L12-13 ajouté.
+- **D-104** — 2026-12-11 — **Icône d'attente pendant l'actualisation d'un schéma** (demande de l'utilisateur) : le voyant vert du cache est remplacé par une
+  petite icône tournante tant que « Actualiser ce schéma » travaille. Au passage, la règle CSS du spinner portait un autre nom de classe que celui
+  du code (`jp-vertica-explorer-spinner` / `jp-VerticaExplorer-spinner`) : les spinners existants (arbre, aperçu, requêtes) n'étaient pas stylés ;
+  corrigé. Complète EXG-L21-06 ; EXG-L21-07 et CA-L21-07 ajoutés.
+- **D-105** — 2026-12-11 — **Colonnes de l'auto-complétion écrites avec leur origine** (demande de l'utilisateur) : quand la colonne est proposée sans
+  qualificatif saisi, le texte inséré est `alias.colonne` si la table a un alias dans la requête, sinon `schéma.table.colonne` (schéma écrit dans la
+  requête, sinon celui où la table a été trouvée, sinon le schéma par défaut). Le libellé affiché reste le nom de la colonne ; la déduplication tient
+  compte du texte inséré. Complète EXG-L8-12 ; CA-L8-20 ajouté.
+- **D-106** — 2026-12-11 — **Alias automatique à l'ajout d'une table** (évolution E-01) : l'auto-complétion écrit un alias court après toute table ajoutée
+  (FROM, JOIN, `schéma.`, `SELECT * FROM`), calculé par `makeAlias` (déjà utilisé pour les jointures) avec les noms et alias de la requête comme
+  noms pris. `makeAlias` coupe désormais les mots sur toute ponctuation ou espace et retire les accents (`Mes Données` → `md`). Complète
+  EXG-L13-13 ; EXG-L13-19 et CA-L13-21 ajoutés.
+- **D-107** — 2026-12-11 — **Titre de l'onglet SQL = nom du fichier** (évolution E-03, précisions de l'utilisateur) : l'onglet prend le nom du fichier
+  enregistré ou chargé, sans `.sql` ; un numéro `(2)`, `(3)`… évite deux onglets au même titre. Seul le **titre** est concerné, il n'est pas conservé
+  après un redémarrage. `pickSqlText` renvoie désormais le texte **et** le chemin. Complète EXG-L9-01 et EXG-L11-10 ; EXG-L9-13 et CA-L9-12 ajoutés.
+- **D-108** — 2026-12-11 — **Exécution en masse de requêtes SQL** (évolution E-02, précisions de l'utilisateur) : « Tout exécuter » et une sélection de
+  plusieurs requêtes les lancent l'une après l'autre ; **arrêt à la première erreur** ; avec plusieurs SELECT, **le dernier est affiché**. Le serveur
+  reste à une instruction par appel (EXG-L8-02), l'enchaînement est fait côté interface (`SqlController.runMany`). Hypothèses : ~~chaque écriture
+  demande sa confirmation~~ (remplacé par D-110 : une seule confirmation globale) ; une annulation arrête la suite ; l'historique reçoit chaque requête lancée. Remplace le refus
+  d'une sélection multiple (EXG-L11-09) ; EXG-L8-13 et CA-L8-21 ajoutés.
+- **D-109** — 2026-12-11 — **Aperçu d'une table par Ctrl + clic dans l'éditeur SQL** (évolution E-04, précisions de l'utilisateur) : Ctrl (ou Cmd) + clic sur
+  un nom de table, de vue ou un alias ouvre l'aperçu existant, suivant le schéma de la table ; nom inconnu : rien ; survol avec Ctrl : nom souligné
+  et curseur « main » (seulement pour un nom reconnu). Règles de reconnaissance dans EXG-L8-14 (`resolveTableAt`, `src/sql/table-link.ts`) : elles
+  réutilisent le catalogue et la recherche de l'auto-complétion, sans appel supplémentaire au serveur hors cache. Complète le lot 6 ; EXG-L8-14 et
+  CA-L8-22 ajoutés.
+- **D-110** — 2026-12-11 — **Exécution en masse : une seule confirmation d'écriture, au début** (précision de l'utilisateur, remplace l'hypothèse « chaque écriture
+  demande sa confirmation » de D-108) : si le script contient au moins une modification (classement identique à EXG-L8-03, côté interface :
+  `isWriteStatement`), une confirmation globale est demandée avant la première requête, avec le nombre de modifications ; elle vaut pour tout
+  le script (`confirmWrite` envoyé à chaque requête), sans nouvelle demande en cours de route, pour pouvoir enchaîner des `INSERT`. Refusée :
+  aucune requête n'est lancée. Un script de lectures ne demande rien. L'exécution d'une seule requête garde sa confirmation propre (EXG-L8-05).
+- **D-111** — 2026-12-11 — **Export CSV contrôlé** (évolution E-05, propositions validées par l'utilisateur) : la boîte d'options ne s'ouvre **que si un risque est détecté** (retour à la ligne, caractère de contrôle, séparateur dans les données ; réglage `csvAsk` : `risk` / `always` / `never`). Solutions offertes : séparateur (avec proposition d'un séparateur absent des données), tout entre guillemets, traitement des retours à la ligne et caractères de contrôle (garder, supprimer, espace, `\n` littéral, code HTML, code URL), BOM UTF-8. Hors périmètre pour l'instant : neutralisation des formules, JSON Lignes/TSV. Même chemin pour l'aperçu, les statistiques et le résultat SQL (`ISaveOptions.csv`, `src/files/csv-export.ts`). Le format par défaut (EXG-L9-04) est inchangé. EXG-L9-14 et CA-L9-13 ajoutés.
+- **D-112** — 2026-12-11 — **Section « Épinglés » répétée à l'ouverture du premier schéma épinglé** (retour R-01) : `visibleNodes` ne donnait la section qu'aux schémas, pas à leurs enfants ; `TreeView` comparait la section d'un nœud à celle du précédent, donc le deuxième schéma épinglé, précédé d'enfants sans section, recevait un second en-tête. Les enfants héritent désormais de la section de leur schéma. CA-L3-24 ajouté.

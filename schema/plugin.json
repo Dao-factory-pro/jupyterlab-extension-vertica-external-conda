@@ -32,6 +32,45 @@
       ],
       "default": "preview"
     },
+    "csvAsk": {
+      "type": "string",
+      "title": "Export CSV : vérification",
+      "description": "Quand proposer les options d'export : seulement si les données risquent de casser le CSV, toujours, ou jamais (valeurs ci-dessous appliquées).",
+      "enum": ["risk", "always", "never"],
+      "default": "risk"
+    },
+    "csvDelimiter": {
+      "type": "string",
+      "title": "Export CSV : séparateur",
+      "enum": [",", ";", "\t", "|"],
+      "default": ","
+    },
+    "csvQuoteAll": {
+      "type": "boolean",
+      "title": "Export CSV : tout entre guillemets",
+      "default": false
+    },
+    "csvSpecial": {
+      "type": "string",
+      "title": "Export CSV : retours à la ligne et caractères de contrôle",
+      "enum": ["keep", "remove", "space", "escape", "html", "url"],
+      "default": "keep"
+    },
+    "csvBom": {
+      "type": "boolean",
+      "title": "Export CSV : ajouter la marque UTF-8 (BOM)",
+      "default": false
+    },
+    "pinnedSchemas": {
+      "type": "object",
+      "title": "Schémas épinglés",
+      "description": "Schémas épinglés par connexion, en tête de l'arbre (géré par le menu « Épingler ce schéma »).",
+      "additionalProperties": {
+        "type": "array",
+        "items": { "type": "string" }
+      },
+      "default": {}
+    },
     "selectDefaultLimit": {
       "type": "integer",
       "title": "LIMIT du SELECT généré",

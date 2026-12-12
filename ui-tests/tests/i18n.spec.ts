@@ -24,17 +24,15 @@ async function checkEnglishInterface(page: Page): Promise<void> {
   // Panneau : filtre, portée, contexte, boutons.
   await expect(page.getByLabel('Search the tree')).toBeVisible();
   await expect(page.getByLabel('Filter on')).toBeVisible();
-  await expect(page.getByText('All schemas')).toBeVisible();
+  await expect(page.getByLabel('Schemas searched by the filter')).toBeVisible();
   await row(page, 'public').click({ button: 'right' });
   await page
     .getByRole('menuitem', {
-      name: 'Limit the filter to this schema',
+      name: 'Pin this schema',
       exact: true
     })
     .click();
-  await expect(
-    page.getByRole('button', { name: 'Remove this schema from the filter' })
-  ).toBeVisible();
+  await expect(page.getByText('Pinned', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible();
   await expect(
     page.getByRole('treeitem', { name: /Tables/ }).first()

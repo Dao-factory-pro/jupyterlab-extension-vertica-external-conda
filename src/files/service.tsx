@@ -1,4 +1,4 @@
-import { Dialog, Notification, showDialog } from '@jupyterlab/apputils';
+import { Dialog, Notification } from '@jupyterlab/apputils';
 import type { IDocumentManager } from '@jupyterlab/docmanager';
 import { FileDialog } from '@jupyterlab/filebrowser';
 import { Contents } from '@jupyterlab/services';
@@ -14,7 +14,22 @@ import {
   uniqueName,
   withExtension
 } from './names';
+import {
+  analyzeCsv,
+  buildCsv,
+  CSV_DELIMITERS,
+  CsvAsk,
+  CsvSpecial,
+  DEFAULT_CSV_OPTIONS,
+  ICsvOptions,
+  ICsvReport
+} from './csv-export';
 import { IFileService, ISaveOptions } from './types';
+
+/** Preferences d'export CSV (reglages utilisateur) : quand demander, et valeurs par defaut. */
+export interface ICsvPrefs extends ICsvOptions {
+  ask: CsvAsk;
+}
 
 export interface IFileServiceDeps {
   contents: Contents.IManager;
@@ -24,6 +39,8 @@ export interface IFileServiceDeps {
   docManager: IDocumentManager | null;
   /** Affiche un dossier dans l'explorateur de fichiers (action « Ouvrir le dossier »). */
   openDirectory?(path: string): void;
+  /** Preferences d'export CSV, relues a chaque export (reglages utilisateur). */
+  getCsvPrefs?(): ICsvPrefs;
 }
 
 interface ISaveChoice {
@@ -31,7 +48,11 @@ interface ISaveChoice {
   directory: string;
 }
 
-/** Corps de la boite « Enregistrer sous » : nom du fichier et dossier cible modifiable (B1). */
+/**
+ * Corps de la boite « Enregistrer sous » : nom du fichier et dossier cible modifiable (B1).
+ * « Changer de dossier… » ferme la boite (`folderRequested`) : le selecteur de dossiers ne peut pas s'ouvrir par-dessus,
+ * JupyterLab met les boites de dialogue en file d'attente et ne montre la suivante qu'apres la fermeture de la premiere.
+ */
 class SaveBody extends ReactWidget implements Dialog.IBodyWidget<ISaveChoice> {
   private _name: string;
   private _directory: string;
@@ -40,12 +61,16 @@ class SaveBody extends ReactWidget implements Dialog.IBodyWidget<ISaveChoice> {
     name: string,
     directory: string,
     private readonly _ext: string,
-    private readonly _pickDirectory: (() => Promise<string | null>) | null
+    private readonly _canChange: boolean,
+    private readonly _requestFolder: () => void
   ) {
     super();
     this._name = name;
     this._directory = directory;
   }
+
+  /** Vrai quand la boite a ete fermee pour choisir un autre dossier. */
+  folderRequested = false;
 
   getValue(): ISaveChoice {
     return { name: this._name, directory: this._directory };
@@ -57,15 +82,15 @@ class SaveBody extends ReactWidget implements Dialog.IBodyWidget<ISaveChoice> {
         name={this._name}
         directory={this._directory}
         ext={this._ext}
-        canChange={this._pickDirectory !== null}
+        canChange={this._canChange}
         onName={value => {
           this._name = value;
         }}
-        onChangeFolder={async () => {
-          const chosen = await this._pickDirectory?.();
-          if (chosen !== null && chosen !== undefined) {
-            this._directory = chosen;
-            this.update();
+        onChangeFolder={() => {
+          if (!this.folderRequested) {
+            // Un seul envoi : les clics suivants sont ignores.
+            this.folderRequested = true;
+            this._requestFolder();
           }
         }}
       />
@@ -125,6 +150,142 @@ function SaveForm(props: {
   );
 }
 
+class CsvBody extends ReactWidget implements Dialog.IBodyWidget<ICsvOptions> {
+  private _value: ICsvOptions;
+
+  constructor(
+    private readonly _report: ICsvReport,
+    initial: ICsvOptions
+  ) {
+    super();
+    this._value = { ...initial };
+  }
+
+  getValue(): ICsvOptions {
+    return this._value;
+  }
+
+  protected render(): JSX.Element {
+    return (
+      <CsvForm
+        report={this._report}
+        initial={this._value}
+        onChange={value => {
+          this._value = value;
+        }}
+      />
+    );
+  }
+}
+
+function CsvForm(props: {
+  report: ICsvReport;
+  initial: ICsvOptions;
+  onChange(value: ICsvOptions): void;
+}): JSX.Element {
+  const [value, setValue] = React.useState(props.initial);
+  const update = (patch: Partial<ICsvOptions>): void => {
+    const next = { ...value, ...patch };
+    setValue(next);
+    props.onChange(next);
+  };
+  const { report } = props;
+  const delimNames: Record<string, string> = {
+    ',': labels.csvDelimComma,
+    ';': labels.csvDelimSemicolon,
+    '\t': labels.csvDelimTab,
+    '|': labels.csvDelimPipe
+  };
+  const specials: [CsvSpecial, string][] = [
+    ['keep', labels.csvSpecialKeep],
+    ['remove', labels.csvSpecialRemove],
+    ['space', labels.csvSpecialSpace],
+    ['escape', labels.csvSpecialEscape],
+    ['html', labels.csvSpecialHtml],
+    ['url', labels.csvSpecialUrl]
+  ];
+  return (
+    <div className="jp-VerticaExplorer-saveForm jp-VerticaExplorer-csvForm">
+      <p>{labels.csvIntro}</p>
+      <ul>
+        {report.special > 0 && (
+          <li>
+            {labels.csvFoundSpecial.replace('{n}', String(report.special))}
+          </li>
+        )}
+        {report.separator > 0 && (
+          <li>
+            {labels.csvFoundSeparator
+              .replace('{n}', String(report.separator))
+              .replace(
+                '{sep}',
+                value.delimiter === '\t' ? '⇥' : value.delimiter
+              )}
+          </li>
+        )}
+        {report.suggested !== null && (
+          <li>
+            {labels.csvFoundSuggest.replace(
+              '{sep}',
+              report.suggested === '\t' ? '⇥' : report.suggested
+            )}
+          </li>
+        )}
+      </ul>
+      <label className="jp-VerticaExplorer-field">
+        <span className="jp-VerticaExplorer-fieldLabel">
+          {labels.csvDelimiter}
+        </span>
+        <select
+          className="jp-VerticaExplorer-select"
+          value={value.delimiter}
+          aria-label={labels.csvDelimiter}
+          onChange={e => update({ delimiter: e.target.value })}
+        >
+          {CSV_DELIMITERS.map(d => (
+            <option key={d} value={d}>
+              {delimNames[d]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="jp-VerticaExplorer-field">
+        <span className="jp-VerticaExplorer-fieldLabel">
+          {labels.csvSpecial}
+        </span>
+        <select
+          className="jp-VerticaExplorer-select"
+          value={value.special}
+          aria-label={labels.csvSpecial}
+          onChange={e => update({ special: e.target.value as CsvSpecial })}
+        >
+          {specials.map(([key, text]) => (
+            <option key={key} value={key}>
+              {text}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="jp-VerticaExplorer-field">
+        <input
+          type="checkbox"
+          checked={value.quoteAll}
+          onChange={e => update({ quoteAll: e.target.checked })}
+        />{' '}
+        {labels.csvQuoteAll}
+      </label>
+      <label className="jp-VerticaExplorer-field">
+        <input
+          type="checkbox"
+          checked={value.bom}
+          onChange={e => update({ bom: e.target.checked })}
+        />{' '}
+        {labels.csvBom}
+      </label>
+    </div>
+  );
+}
+
 function join(directory: string, name: string): string {
   return directory === '' ? name : `${directory.replace(/\/+$/, '')}/${name}`;
 }
@@ -151,6 +312,38 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
 
   return {
     async saveText(options: ISaveOptions): Promise<string | null> {
+      let content = options.text ?? '';
+      if (options.kind === 'csv' && options.csv) {
+        const { header, rows } = options.csv;
+        const prefs: ICsvPrefs = deps.getCsvPrefs?.() ?? {
+          ...DEFAULT_CSV_OPTIONS,
+          ask: 'risk'
+        };
+        let chosen: ICsvOptions = prefs;
+        const report = analyzeCsv(header, rows, prefs.delimiter);
+        if (prefs.ask === 'always' || (prefs.ask === 'risk' && report.risky)) {
+          const body = new CsvBody(report, {
+            delimiter: prefs.delimiter,
+            quoteAll: prefs.quoteAll,
+            special: prefs.special,
+            bom: prefs.bom
+          });
+          const answer = await new Dialog({
+            title: labels.csvTitle,
+            body,
+            buttons: [
+              Dialog.cancelButton({ label: labels.selectCancel }),
+              Dialog.okButton({ label: labels.csvContinue })
+            ],
+            defaultButton: 1
+          }).launch();
+          if (!answer.button.accept || answer.value === null) {
+            return null;
+          }
+          chosen = answer.value;
+        }
+        content = buildCsv(header, rows, chosen);
+      }
       const proposed = defaultFileName(options.baseName, options.kind);
       const pick = deps.docManager
         ? async (): Promise<string | null> => {
@@ -164,26 +357,42 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
               : null;
           }
         : null;
-      const body = new SaveBody(
-        proposed,
-        deps.getDirectory(),
-        options.kind,
-        pick
-      );
-      const answer = await showDialog({
-        title: labels.fileSaveAs,
-        body,
-        buttons: [
-          Dialog.cancelButton({ label: labels.selectCancel }),
-          Dialog.okButton({ label: labels.fileSave })
-        ],
-        defaultButton: 1
-      });
+      let name = proposed;
+      let directory = deps.getDirectory();
+      let answer: Dialog.IResult<ISaveChoice>;
+      // Boucle : « Changer de dossier… » ferme la boite, le selecteur s'ouvre seul, puis la boite revient.
+      for (;;) {
+        const body = new SaveBody(
+          name,
+          directory,
+          options.kind,
+          pick !== null,
+          () => dialog.resolve(1)
+        );
+        const dialog = new Dialog({
+          title: labels.fileSaveAs,
+          body,
+          buttons: [
+            Dialog.cancelButton({ label: labels.selectCancel }),
+            Dialog.okButton({ label: labels.fileSave })
+          ],
+          defaultButton: 1
+        });
+        answer = await dialog.launch();
+        if (!body.folderRequested) {
+          break;
+        }
+        ({ name, directory } = body.getValue());
+        const chosen = await pick?.();
+        if (chosen !== null && chosen !== undefined) {
+          directory = chosen;
+        }
+      }
       if (!answer.button.accept || answer.value === null) {
         return null; // annuler n'ecrit rien
       }
       const wanted = withExtension(answer.value.name, options.kind);
-      const directory = answer.value.directory;
+      directory = answer.value.directory;
       const problem = fileNameError(wanted);
       if (problem !== null) {
         Notification.error(
@@ -200,7 +409,7 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
         await deps.contents.save(path, {
           type: 'file',
           format: 'text',
-          content: options.text
+          content
         });
         const notes = [
           name !== wanted ? labels.fileSavedRenamed : '',
@@ -233,7 +442,7 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
       }
     },
 
-    async pickSqlText(): Promise<string | null> {
+    async pickSqlText(): Promise<{ text: string; path: string } | null> {
       if (!deps.docManager) {
         return null;
       }
@@ -258,7 +467,7 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
           Notification.warning(labels.fileTooLarge, { autoClose: 6000 });
           return null;
         }
-        return text;
+        return { text, path: file.path };
       } catch (error) {
         Notification.error(`${labels.fileOpenFailed} : ${message(error)}`, {
           autoClose: 8000

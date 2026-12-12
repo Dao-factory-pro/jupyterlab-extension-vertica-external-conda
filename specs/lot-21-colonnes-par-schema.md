@@ -31,6 +31,7 @@ liste les schémas dont les colonnes sont chargées, et l'arbre les signale par 
 - **EXG-L21-04** — L'actualisation complète et l'expiration relisent les objets puis les colonnes des seuls schémas qui étaient chargés ; un schéma disparu est ignoré, un échec de lecture d'un schéma n'est pas une erreur du catalogue (le schéma se rechargera à la demande).
 - **EXG-L21-05** — Le statut donne `columnsSchemas` (liste triée) et le menu « État du catalogue » l'affiche (« aucun » si vide).
 - **EXG-L21-06** — Dans l'arbre, un voyant discret suit chaque schéma dont les colonnes sont dans le cache (info-bulle et libellé accessible, FR/EN) ; il apparaît après l'ouverture du schéma.
+- **EXG-L21-07** — Pendant l'actualisation d'un schéma (clic droit « Actualiser ce schéma »), une **petite icône d'attente tournante** remplace le voyant du cache sur la ligne du schéma (info-bulle et libellé accessible « Actualisation du schéma en cours », FR/EN) ; le voyant revient à la fin, ou si l'actualisation échoue (D-104).
 
 ## Contrat
 
@@ -46,6 +47,7 @@ chargés. Code : `catalog.py` (`_prefetch_schema_columns`, `_restore_columns`, `
 - **CA-L21-04** — Actualisation et expiration gardent le même périmètre ; schéma disparu ignoré (EXG-L21-04).
 - **CA-L21-05** — Le voyant suit la liste du statut et se met à jour à l'ouverture d'un schéma (EXG-L21-06).
 - **CA-L21-06** — Le menu liste les schémas chargés, ou « aucun » (EXG-L21-05).
+- **CA-L21-07** — Pendant `refreshSchema`, le schéma figure dans `refreshingSchemas` (l'icône remplace le voyant) ; il en sort à la fin et en cas d'erreur (EXG-L21-07).
 
 ## Tests attendus
 

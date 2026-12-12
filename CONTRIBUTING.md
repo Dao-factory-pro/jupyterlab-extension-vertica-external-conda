@@ -83,7 +83,3 @@ pip uninstall jupyterlab_vertica_explorer
 
 En mode développement, supprimer aussi le lien symbolique `jupyterlab-vertica-explorer` créé par `jupyter-builder develop` : le dossier
 `labextensions` est indiqué par `jupyter labextension list`.
-
-## Publier
-
-Voir [`RELEASE.md`](RELEASE.md).

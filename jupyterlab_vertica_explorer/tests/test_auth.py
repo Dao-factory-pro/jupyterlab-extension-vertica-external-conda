@@ -68,8 +68,8 @@ class FakeRunner:
 
 # -- CA-L14-01 : ordre des methodes ------------------------------------------------------------
 def test_CA_L14_01_ordre_des_methodes_selon_la_reponse_de_vertica():
-    assert auth.methods_for(ProbeResult.KERBEROS) == [Method.KERBEROS]
-    assert auth.methods_for(ProbeResult.LDAP) == [Method.LDAP]
+    assert auth.methods_for(ProbeResult.KERBEROS) == [Method.KERBEROS, Method.LDAP]  # D-102
+    assert auth.methods_for(ProbeResult.LDAP) == [Method.KERBEROS, Method.LDAP]  # D-102
     assert auth.methods_for(ProbeResult.UNKNOWN) == [Method.KERBEROS, Method.LDAP]
     assert auth.methods_for(ProbeResult.NONE) == []
     assert auth.methods_for(ProbeResult.OAUTH) == []
@@ -274,9 +274,23 @@ def test_CA_L14_05_kdc_injoignable_passe_a_ldap_avec_le_meme_mot_de_passe(tmp_pa
     assert "kerberos_service_name" not in calls[0]
 
 
-def test_CA_L14_05_kerberos_seul_sans_issue_donne_methode_indisponible(tmp_path, monkeypatch):
+def test_CA_L14_05_kerberos_en_premier_ldap_en_secours_meme_si_la_sonde_dit_mot_de_passe(
+    tmp_path, monkeypatch
+):
     runner = FakeRunner(kinit_stderr="kinit: Cannot contact any KDC")
-    a, _ = authenticator(tmp_path, monkeypatch, ProbeResult.KERBEROS, runner)
+    a, calls = authenticator(tmp_path, monkeypatch, ProbeResult.LDAP, runner)
+    outcome = a.authenticate(CONN_INFO, "alice", MDP)
+    assert outcome.method is Method.LDAP  # D-102 : Kerberos essayé d'abord, LDAP en secours
+    assert [c[0][0] for c in runner.calls][-1] == "kinit"
+    assert calls[0]["password"] == MDP
+
+
+def test_CA_L14_05_kerberos_et_ldap_sans_issue_donnent_methode_indisponible(tmp_path, monkeypatch):
+    def down(options):
+        raise OSError("Connection refused")
+
+    runner = FakeRunner(kinit_stderr="kinit: Cannot contact any KDC")
+    a, _ = authenticator(tmp_path, monkeypatch, ProbeResult.KERBEROS, runner, connect=down)
     with pytest.raises(ExplorerError) as exc:
         a.authenticate(CONN_INFO, "alice", MDP)
     assert exc.value.code == "AUTH_UNAVAILABLE"
@@ -414,12 +428,13 @@ async def test_CA_L14_06_authenticate_ouvre_la_session_et_ne_renvoie_aucun_secre
         method="POST",
         body=json.dumps({"login": "alice", "password": MDP}),
     )
-    assert json.loads(response.body) == {"method": "password", "connected": True}
+    assert json.loads(response.body) == {"method": "kerberos", "connected": True}  # D-102
     assert MDP not in response.body.decode()
     assert MDP not in caplog.text
     assert "prod" in api.state.manager.open_session_names()
     # Mot de passe conserve nulle part (EXG-L14-12) : ni sessions, ni identite retenue.
-    assert api.state.manager._auth == {}
+    # Kerberos retient seulement l'identité (login, méthode), jamais le mot de passe.
+    assert api.state.manager._auth == {"prod": {"login": "alice", "method": "kerberos"}}
 
 
 async def test_CA_L14_06_mot_de_passe_refuse_donne_401_sans_secret(jp_fetch, api):

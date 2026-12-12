@@ -15,7 +15,7 @@ import {
   toggleColumn
 } from './select-form';
 
-export type SelectMode = 'insert' | 'copy';
+type SelectMode = 'insert' | 'copy';
 
 export interface ISelectDialogOptions {
   title: string;

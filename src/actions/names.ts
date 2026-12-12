@@ -9,13 +9,6 @@ export const NAME_ACTIONS: readonly NameAction[] = [
   'insert-name'
 ];
 
-const ACTIONABLE: ReadonlySet<NodeType> = new Set([
-  'schema',
-  'table',
-  'view',
-  'column'
-]);
-
 /** Actions proposees par type de noeud (EXG-L4-01). */
 export function actionsFor(type: NodeType): NameAction[] {
   switch (type) {
@@ -31,12 +24,8 @@ export function actionsFor(type: NodeType): NameAction[] {
   }
 }
 
-export function isActionable(type: NodeType): boolean {
-  return ACTIONABLE.has(type);
-}
-
 /** Nom simple (derniere partie du chemin), quote seulement si necessaire (EXG-L4-02). */
-export function simpleName(path: INodePath, type: NodeType): string {
+function simpleName(path: INodePath, type: NodeType): string {
   const part =
     type === 'schema'
       ? path.schema
@@ -47,7 +36,7 @@ export function simpleName(path: INodePath, type: NodeType): string {
 }
 
 /** `schema.table` ou `schema.table.colonne`, chaque partie quotee si necessaire. */
-export function qualifiedName(path: INodePath, type: NodeType): string {
+function qualifiedName(path: INodePath, type: NodeType): string {
   const parts: string[] = [];
   if (path.schema !== undefined) {
     parts.push(quoteIfNeeded(path.schema));

@@ -1,3 +1,4 @@
+import { RunController } from '../run-controller';
 import {
   IApiError,
   IExplorerApi,
@@ -52,7 +53,7 @@ export function sampleError(text: string, max: number): string | null {
 }
 
 /** Etat d'un onglet de statistiques : un seul resultat, une relance le remplace. */
-export class StatsController {
+export class StatsController extends RunController {
   status: StatsStatus = 'idle';
   result: IStatsResult | null = null;
   /** Filtres et tri des colonnes sur les lignes en memoire (lot 11). */
@@ -60,33 +61,17 @@ export class StatsController {
   error: IApiError | null = null;
   mode: StatsMode = 'sample';
   sampleRows: number;
-  version = 0;
-  private _listeners = new Set<() => void>();
-  private _currentId: string | null = null;
-  private _cancelRequested = false;
-  private _seq = 0;
 
   constructor(
     private readonly _options: IStatsControllerOptions,
     defaultSampleRows: number
   ) {
+    super();
     this.sampleRows = defaultSampleRows;
   }
 
   get target(): IStatsTarget {
     return this._options.target;
-  }
-
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private _emit(): void {
-    this.version++;
-    this._listeners.forEach(l => l());
   }
 
   /** Lance un calcul ; en mode complet, `confirm` doit deja etre acquis (voir requestFull). */
@@ -175,29 +160,7 @@ export class StatsController {
     return true;
   }
 
-  /** Annule le calcul en cours (EXG-L7-06) ; retente brievement tant que le serveur l'ignore. */
-  async cancel(): Promise<void> {
-    const id = this._currentId;
-    if (this.status !== 'running' || id === null) {
-      return;
-    }
-    this._cancelRequested = true;
-    for (let attempt = 0; attempt < 10; attempt++) {
-      let cancelled = false;
-      try {
-        cancelled = await this._options.api.cancelExecution(id);
-      } catch {
-        return;
-      }
-      if (cancelled || this._currentId !== id) {
-        return;
-      }
-      await new Promise(resolve => setTimeout(resolve, 300));
-    }
-  }
-
-  dispose(): void {
-    this._seq++;
-    this._listeners.clear();
+  protected _cancelExecution(id: string): Promise<boolean> {
+    return this._options.api.cancelExecution(id);
   }
 }

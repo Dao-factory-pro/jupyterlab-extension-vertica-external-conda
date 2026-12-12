@@ -25,14 +25,8 @@ objets.
 
 ## Périmètre
 
-| Étape | Lots | Contenu |
-|---|---|---|
-| MVP | 0 à 6 | arbre des objets, copie et insertion des noms, génération de `SELECT`, prévisualisation |
-| Juste après | 7 | statistiques de base |
-| Éditeur SQL et confort | 8 à 13 | éditeur, fichiers et historique, filtres et tris, audit UX, auto-complétion |
-| Accès | 14 | authentification Kerberos et LDAP |
-
-Le détail de chaque lot est dans [la synthèse](synthese.md) (§ 7) et dans les fiches de `specs/`.
+Des lots 0 à 6 (arbre des objets, copie et insertion, `SELECT`, aperçu : le MVP) aux lots suivants (statistiques, éditeur SQL, fichiers,
+filtres, auto-complétion, authentification Kerberos et LDAP) : la liste à jour est dans [la synthèse](synthese.md) (§ 7).
 
 ## Non-objectifs
 

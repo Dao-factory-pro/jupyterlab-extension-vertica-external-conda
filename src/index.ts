@@ -36,7 +36,7 @@ import { NAME_ACTIONS, NameAction, actionsFor } from './actions/names';
 import { PANEL_ID, VerticaPanel } from './panel';
 import { INodePath, TreeModel } from './tree/model';
 import { quoteIdent } from './quoting';
-import { createFileService } from './files/service';
+import { createFileService, ICsvPrefs } from './files/service';
 import { ApiCompletionData } from './sql/completion';
 import { SqlHistory } from './sql/history';
 import { SqlController } from './sql/controller';
@@ -59,7 +59,7 @@ const MENU_RANK = {
   preview: 14,
   stats: 15,
   'sql-here': 16,
-  'limit-filter': 17,
+  'pin-schema': 17,
   'refresh-schema': 18
 } as const;
 
@@ -124,6 +124,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
       import('./auth/dialog').then(m =>
         m.openAuthDialog({ api, connection, write, loginStore })
       );
+    let pinSettings: ISettingRegistry.ISettings | null = null;
     const model = new TreeModel({
       api,
       authenticate: connection => authenticate(connection),
@@ -139,11 +140,29 @@ const plugin: JupyterFrontEndPlugin<void> = {
               await state.save(LAST_CONNECTION_KEY, value);
             }
           }
-        : undefined
+        : undefined,
+      // Epingles : reglage utilisateur `pinnedSchemas` (charge avant model.init(), voir start()).
+      pinStorage: {
+        get: async () =>
+          (pinSettings?.get('pinnedSchemas').composite as
+            Record<string, string[]> | undefined) ?? {},
+        set: async value => {
+          await pinSettings?.set('pinnedSchemas', value);
+        }
+      }
     });
     // Fichiers (lot 9) : ecriture dans le repertoire courant de l'explorateur de fichiers, sans
     // telechargement ; historique SQL partage, conserve dans l'espace de travail (EXG-L9-05).
+    // Preferences d'export CSV : mises a jour par les reglages utilisateur (E-05).
+    const csvPrefs: ICsvPrefs = {
+      ask: 'risk',
+      delimiter: ',',
+      quoteAll: false,
+      special: 'keep',
+      bom: false
+    };
     const files = createFileService({
+      getCsvPrefs: () => csvPrefs,
       contents: app.serviceManager.contents,
       getDirectory: () => fileBrowser?.model.path ?? '',
       docManager,
@@ -271,10 +290,20 @@ const plugin: JupyterFrontEndPlugin<void> = {
       rank: MENU_RANK['refresh-schema']
     });
 
-    // Limitation du filtre a un schema (lot 3, EXG-L3-11) : uniquement par le menu contextuel.
-    const LIMIT_FILTER_COMMAND = 'vertica-explorer:limit-filter-schema';
-    app.commands.addCommand(LIMIT_FILTER_COMMAND, {
-      label: () => labels.limitFilterCommand,
+    // Epingles (lot 3, EXG-L3-11) : menu contextuel et palette uniquement.
+    const PIN_COMMAND = 'vertica-explorer:pin-schema';
+    const schemaOf = (args?: unknown) => {
+      const id =
+        (args as { nodeId?: string } | undefined)?.nodeId ?? model.selectedId;
+      return id ? model.nodes.get(id)?.path.schema : undefined;
+    };
+    app.commands.addCommand(PIN_COMMAND, {
+      label: args => {
+        const schema = schemaOf(args);
+        return schema && model.isPinned(schema)
+          ? labels.unpinCommand
+          : labels.pinCommand;
+      },
       describedBy: {
         args: {
           type: 'object',
@@ -288,22 +317,21 @@ const plugin: JupyterFrontEndPlugin<void> = {
       },
       isEnabled: () => !!model.selectedId,
       execute: args => {
-        const id = (args as { nodeId?: string }).nodeId ?? model.selectedId;
-        const schema = id ? model.nodes.get(id)?.path.schema : undefined;
+        const schema = schemaOf(args);
         if (schema) {
-          model.setFilterSchema(schema);
+          model.togglePin(schema);
         }
       }
     });
     palette?.addItem({
-      command: LIMIT_FILTER_COMMAND,
+      command: PIN_COMMAND,
       category: labels.paletteCategory
     });
     for (const type of ['schema', 'table', 'view', 'column'] as const) {
       app.contextMenu.addItem({
-        command: LIMIT_FILTER_COMMAND,
+        command: PIN_COMMAND,
         selector: `.jp-VerticaExplorer-row[data-node-type="${type}"]`,
-        rank: MENU_RANK['limit-filter']
+        rank: MENU_RANK['pin-schema']
       });
     }
 
@@ -496,9 +524,15 @@ const plugin: JupyterFrontEndPlugin<void> = {
     model.onRefreshed(() => sqlCompletions.forEach(c => c.clear()));
     const confirmWriteDialog = async (
       sql: string,
-      connection: string
+      connection: string,
+      batch?: { writes: number; total: number }
     ): Promise<boolean> => {
-      const [before, after] = labels.sqlConfirmBody.split('{connection}');
+      const body = batch
+        ? labels.sqlConfirmBatchBody
+            .replace('{writes}', String(batch.writes))
+            .replace('{total}', String(batch.total))
+        : labels.sqlConfirmBody;
+      const [before, after] = body.split('{connection}');
       const result = await showDialog({
         title: labels.sqlConfirmTitle,
         body: React.createElement(
@@ -562,7 +596,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
           )
       });
       controller.rows = Math.min(sqlDefaultRows, sqlMaxRows);
-      const widget = new SqlWidget({
+      const widget: SqlWidget = new SqlWidget({
         id: `vertica-explorer:sql:${n}`,
         title: `${labels.sqlTitle} ${n}`,
         editorServices,
@@ -577,6 +611,9 @@ const plugin: JupyterFrontEndPlugin<void> = {
         getMaxSampleRows: () => statsMaxSampleRows,
         files,
         history: sqlHistory,
+        openTable: target => openPreview(target),
+        otherTitles: (): string[] =>
+          [...sqlWidgets].filter(w => w !== widget).map(w => w.title.label),
         getDefaultSchema: () => {
           const id = model.selectedId;
           const schema = id ? model.nodes.get(id)?.path.schema : undefined;
@@ -678,6 +715,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
       if (settingRegistry) {
         try {
           const settings = await settingRegistry.load(PLUGIN_ID);
+          pinSettings = settings;
           const apply = (): void => {
             model.updateOptions({
               pageSize: settings.get('pageSize').composite as number,
@@ -690,6 +728,19 @@ const plugin: JupyterFrontEndPlugin<void> = {
               .composite as string
           });
           const applyAll = (): void => {
+            csvPrefs.ask = settings.get('csvAsk').composite as ICsvPrefs['ask'];
+            csvPrefs.delimiter = settings.get('csvDelimiter')
+              .composite as string;
+            csvPrefs.quoteAll = settings.get('csvQuoteAll').composite === true;
+            csvPrefs.special = settings.get('csvSpecial')
+              .composite as ICsvPrefs['special'];
+            csvPrefs.bom = settings.get('csvBom').composite === true;
+            model.applyPins(
+              settings.get('pinnedSchemas').composite as Record<
+                string,
+                string[]
+              >
+            );
             apply();
             setLanguage(
               resolveLanguage(

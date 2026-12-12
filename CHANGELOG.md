@@ -3,6 +3,56 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.7.8 — 2026-12-11
+
+### Corrigé
+- **Section « Épinglés » répétée** quand on déplie le premier de plusieurs schémas épinglés (R-01, D-112, CA-L3-24).
+
+## 0.7.7 — 2026-12-11
+
+### Ajouté
+- **Export CSV contrôlé** (EXG-L9-14, D-111) : si les données risquent de casser le CSV (retours à la ligne, caractères de contrôle,
+  séparateur), une boîte propose le séparateur, tout entre guillemets, le traitement des caractères spéciaux et le BOM UTF-8.
+  Réglages `csvAsk`, `csvDelimiter`, `csvQuoteAll`, `csvSpecial`, `csvBom`.
+
+## 0.7.6 — 2026-12-11
+
+### Ajouté
+- **Exécution en masse de requêtes SQL** (EXG-L8-13, D-108, D-110) : « Tout exécuter », ou plusieurs requêtes sélectionnées, s'enchaînent ;
+  arrêt à la première erreur, résultat du dernier SELECT, **une seule confirmation d'écriture** avant la première requête.
+- **Alias automatique** à l'ajout d'une table par l'auto-complétion (EXG-L13-19, D-106) : alias court, jamais déjà pris dans la requête.
+- **Ctrl + clic** sur une table, une vue ou un alias de l'éditeur SQL : ouvre son aperçu, dans son schéma (EXG-L8-14, D-109).
+- **Titre de l'onglet SQL** = nom du fichier enregistré ou chargé, sans `.sql`, avec un numéro en cas de doublon (EXG-L9-13, D-107).
+- **Kerberos installé avec le paquet conda** (`pykerberos`, `krb5`, D-101).
+
+### Modifié
+- **Authentification** : Kerberos en première intention, LDAP en secours, quelle que soit la réponse de la sonde (D-102).
+- **Auto-complétion** : une colonne est écrite avec son alias, sinon `schéma.table.colonne` (EXG-L8-12, D-105).
+
+### Corrigé
+- **« Changer de dossier… »** (Enregistrer sous) n'empile plus les sélecteurs de dossiers (D-103).
+- **Icône d'attente** pendant « Actualiser ce schéma », et styles des spinners de l'arbre, de l'aperçu et des requêtes (D-104).
+
+## 0.7.5 — 2026-12-11
+
+### Ajouté
+- **Schémas épinglés** (EXG-L3-11, D-100) : « Épingler ce schéma » (clic droit) place le schéma dans une section « Épinglés » en tête
+  de liste. Un sélecteur sous la recherche limite le filtre à *Tous les schémas* ou aux *Schémas épinglés*. Les épingles sont propres à
+  chaque connexion et mémorisées dans le réglage utilisateur `pinnedSchemas`. Remplace « Limiter le filtre à ce schéma ».
+
+### Corrigé
+- **Filtre de l'arbre** (D-98, D-99) : la portée *Schémas* ne filtre plus le contenu des schémas ; les portées *Tables* et *Vues* ne
+  masquent plus les colonnes d'une table ouverte.
+
+### Modifié
+- Nettoyage du code et de la documentation : code mort et doublons retirés, documentation allégée.
+
+## 0.7.4 — 2026-12-08
+
+### Modifié
+- **Paquet conda de référence à chaque release** (D-97) : la release publie le paquet conda construit d'après `conda-recipe/`, avec des
+  versions conda figées, en plus du wheel conservé.
+
 ## 0.7.3 — 2026-12-03
 
 ### Modifié

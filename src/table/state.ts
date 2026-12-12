@@ -1,3 +1,4 @@
+import { Observable } from '../observable';
 import {
   CellValue,
   ICellInfo,
@@ -18,15 +19,15 @@ export interface ITableModel {
   numeric(col: number): boolean;
 }
 
-export type SortDirection = 'asc' | 'desc';
+type SortDirection = 'asc' | 'desc';
 
 export interface ISort {
   column: number;
   direction: SortDirection;
 }
 
-export const MAX_SUGGESTIONS = 50;
-export const DEFAULT_COLUMN_WIDTH = 160;
+const MAX_SUGGESTIONS = 50;
+const DEFAULT_COLUMN_WIDTH = 160;
 export const MIN_COLUMN_WIDTH = 60;
 export const MAX_COLUMN_WIDTH = 800;
 
@@ -52,8 +53,7 @@ function info(model: ITableModel, row: number, col: number): ICellInfo {
 }
 
 /** Filtres par colonne et tri d'un tableau (EXG-L11-01 a 05) ; l'etat survit aux rendus. */
-export class TableState {
-  version = 0;
+export class TableState extends Observable {
   /** Change seulement quand les filtres ou le tri changent (cle du cache des lignes visibles). */
   private _dataVersion = 0;
   private _showFilters = false;
@@ -61,7 +61,6 @@ export class TableState {
   private _selection: ISelection | null = null;
   private _filters = new Map<number, string>();
   private _sort: ISort | null = null;
-  private _listeners = new Set<() => void>();
   private _cache: {
     model: ITableModel;
     version: number;
@@ -69,19 +68,11 @@ export class TableState {
     indices: number[];
   } | null = null;
 
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private _emit(data = true): void {
-    this.version++;
+  protected _emit(data = true): void {
     if (data) {
       this._dataVersion++;
     }
-    this._listeners.forEach(l => l());
+    super._emit();
   }
 
   /** Ligne de filtres visible : demandee, ou imposee par un filtre actif (E2). */
@@ -218,7 +209,7 @@ export class TableState {
 }
 
 /** Tri stable ; les valeurs absentes toujours en dernier, dans les deux sens (EXG-L11-04). */
-export function sortIndices(
+function sortIndices(
   model: ITableModel,
   indices: number[],
   sort: ISort

@@ -149,6 +149,7 @@ const apiError = (code: string, message = 'boum'): ApiError =>
 
 function make(api = new FakeApi(), extra = {}) {
   const store: { value: string | null } = { value: null };
+  const pins: { value: Record<string, string[]> } = { value: {} };
   const model = new TreeModel({
     api,
     pageSize: 200,
@@ -160,12 +161,23 @@ function make(api = new FakeApi(), extra = {}) {
         store.value = v;
       }
     },
+    pinStorage: {
+      get: async () => pins.value,
+      set: async v => {
+        pins.value = v;
+      }
+    },
     ...extra
   });
-  return { api, model, store };
+  return { api, model, store, pins };
 }
 
 const labelsOf = (m: TreeModel) => m.visibleNodes().map(v => v.node.label);
+const level1 = (m: TreeModel) =>
+  m
+    .visibleNodes()
+    .filter(v => v.level === 1)
+    .map(v => v.node.label);
 
 describe('CA-L3-01 connexions et présélection', () => {
   it('liste les connexions et présélectionne la dernière utilisée', async () => {
@@ -545,7 +557,7 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
     await model.toggle('s:public');
     await model.toggle('o:public:table:clients');
     expect(model.scopeKind).toBe('all'); // défaut : tout
-    expect(model.contextSchema()).toBeNull(); // défaut : tous les schémas
+    expect(model.perimeter).toBe('all'); // défaut : tous les schémas
     model.setFilter('pub');
     expect(labelsOf(model)).toContain('public'); // schéma retenu par « Tout »
     model.setScopeKind('table');
@@ -558,7 +570,7 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
     expect(tables(model)).toEqual([]);
     model.setScopeKind('schema');
     model.setFilter('pub');
-    expect(labelsOf(model)).toEqual(['public']); // schéma seul, rien dessous
+    expect(level1(model)).toEqual(['public']); // seule la liste des schémas est filtrée
     model.setScopeKind('column');
     model.setFilter('clients');
     expect(labelsOf(model)).toEqual([]); // les noms de tables ne comptent pas
@@ -568,82 +580,152 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
     expect(labelsOf(model)).not.toContain('id');
   });
 
-  it('CA-L3-13 : par défaut tous les schémas ; limiter le filtre à un schéma', async () => {
+  it('CA-L3-13 : épingler un schéma le remonte dans une section à part', async () => {
+    const { api, model, pins } = make(undefined, { searchDelayMs: 1e9 });
+    api.objects.ventes = [{ name: 'factures', kind: 'table', comment: null }];
+    await model.setConnection('prod');
+    expect(model.pinned).toEqual([]);
+    expect(model.visibleNodes().every(v => !v.section)).toBe(true); // rien d'épinglé : pas de section
+    model.togglePin('ventes');
+    const v = model.visibleNodes().filter(x => x.level === 1);
+    expect(v.map(x => x.node.label)).toEqual(['ventes', 'public']);
+    expect(v.map(x => x.section)).toEqual(['pinned', 'others']);
+    expect(model.isPinned('ventes')).toBe(true);
+    expect(pins.value).toEqual({ prod: ['ventes'] }); // mémorisé par connexion
+    model.togglePin('inconnu'); // un schéma absent est ignoré
+    expect(model.pinned).toEqual(['ventes']);
+    model.togglePin('ventes'); // désépingler
+    expect(level1(model)).toEqual(['public', 'ventes']);
+    expect(pins.value).toEqual({});
+  });
+
+  it('CA-L3-14 : le périmètre « épinglés » limite le filtre aux schémas épinglés', async () => {
     const { api, model } = make(undefined, { searchDelayMs: 1e9 });
     api.objects.ventes = [{ name: 'factures', kind: 'table', comment: null }];
     await model.setConnection('prod');
-    expect(model.contextSchema()).toBeNull();
-    model.select('s:public'); // la sélection ne change plus rien
+    model.setPerimeter('pinned'); // rien d'épinglé : reste sur « tous »
+    expect(model.perimeter).toBe('all');
+    model.togglePin('public');
+    model.setPerimeter('pinned');
+    expect(model.perimeter).toBe('pinned');
+    expect(level1(model)).toEqual(['public']); // sans saisie : seuls les épinglés
+    model.setScopeKind('table');
     model.setFilter('c');
     await flush();
-    expect(model.contextSchema()).toBeNull();
-    expect(
-      model
-        .visibleNodes()
-        .filter(v => v.level === 1)
-        .map(v => v.node.label)
-    ).toEqual(['public']); // « ventes » est vide : aucune correspondance
-    model.setFilterSchema('public');
-    await flush();
-    expect(
-      model
-        .visibleNodes()
-        .filter(v => v.level === 1)
-        .map(v => v.node.label)
-    ).toEqual(['public']);
+    expect(level1(model)).toEqual(['public']);
     expect(tables(model)).toEqual(['clients']);
-    model.setFilterSchema('ventes'); // un autre schéma remplace le premier
+    model.setFilter('fact'); // « factures » est dans un schéma non épinglé
     await flush();
-    expect(model.contextSchema()).toBe('ventes');
-    expect(
-      model
-        .visibleNodes()
-        .filter(v => v.level === 1)
-        .map(v => v.node.label)
-    ).toEqual(['ventes']);
-    expect(tables(model)).toEqual(['factures']);
+    expect(tables(model)).toEqual([]);
+    model.setPerimeter('all');
+    await model.loadAll('ventes');
+    expect(tables(model)).toEqual(['factures']); // hors périmètre « épinglés », trouvé avec « tous »
+    model.setPerimeter('pinned');
+    model.togglePin('public'); // plus rien d'épinglé : retour à « tous »
+    expect(model.perimeter).toBe('all');
   });
 
-  it('CA-L3-14 : la croix retire le schéma ; aucune autre façon de limiter le filtre', async () => {
+  it('CA-L3-21 : la portée Schémas ne filtre pas le contenu des schémas', async () => {
     const { model } = make(undefined, { searchDelayMs: 1e9 });
     await model.setConnection('prod');
-    model.setFilterSchema('public');
-    expect(model.contextSchema()).toBe('public');
-    model.select('s:ventes'); // changer de sélection ne change pas la limitation
-    expect(model.contextSchema()).toBe('public');
-    model.setFilterSchema(null); // la croix
-    expect(model.contextSchema()).toBeNull();
-    model.setFilterSchema('inconnu'); // un schéma absent est ignoré
-    expect(model.contextSchema()).toBeNull();
-    const anyModel = model as unknown as Record<string, unknown>;
-    for (const gone of [
-      'pinSchema',
-      'unpin',
-      'pinnedSchema',
-      'setContextMode',
-      'contextMode'
-    ]) {
-      expect(anyModel[gone]).toBeUndefined();
-    }
+    expect(level1(model)).toEqual(['public', 'ventes']);
+    await model.toggle('s:public'); // ouvert à la main
+    model.setScopeKind('schema');
+    model.setFilter('pub');
+    expect(level1(model)).toEqual(['public']);
+    expect(labelsOf(model)).toContain('clients'); // le contenu reste entier
+    expect(labelsOf(model)).toContain('vue_clients');
+    model.setFilter('ven');
+    expect(level1(model)).toEqual(['ventes']);
+    model.setFilter('pub');
+    await model.toggle('s:public'); // refermé : rien ne le rouvre de lui-même
+    expect(labelsOf(model)).toEqual(['public']);
   });
 
-  it('la limitation est levée par un changement de connexion et si le schéma disparaît', async () => {
+  it('CA-L3-24 : un schéma épinglé déplié garde sa section jusque dans ses enfants (R-01)', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    model.togglePin('ventes');
+    model.togglePin('public');
+    await model.toggle('s:public'); // premier épinglé déplié
+    const v = model.visibleNodes();
+    expect(v.length).toBeGreaterThan(2);
+    expect(v.every(x => x.section === 'pinned')).toBe(true);
+    // un en-tête de section par rupture de section (règle de TreeView) : un seul « pinned »
+    const headings = v.filter((x, i) => x.section !== v[i - 1]?.section);
+    expect(headings.map(x => x.section)).toEqual(['pinned']);
+  });
+  it('CA-L3-22 : les schémas épinglés restent en tête et conservent leur contenu', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    model.togglePin('ventes');
+    expect(level1(model)).toEqual(['ventes', 'public']);
+    model.setScopeKind('schema');
+    model.setFilter('pub');
+    expect(level1(model)).toEqual(['public']);
+    expect(labelsOf(model)).toContain('clients'); // contenu non filtré
+    model.setFilter('');
+    model.togglePin('public');
+    expect(model.pinned).toEqual(['ventes', 'public']);
+    expect(model.pinnedSchemas()).toEqual(['public', 'ventes']); // ordre de la liste
+  });
+
+  it('CA-L3-23 : les portées Tables et Vues ne filtrent pas les colonnes', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 1e9 });
+    api.columns['public.vue_clients'] = [
+      { name: 'ref', type: 'int', nullable: false, position: 1 },
+      { name: 'libelle', type: 'varchar(20)', nullable: true, position: 2 }
+    ];
+    await model.setConnection('prod');
+    await model.toggle('s:public');
+    await model.toggle('o:public:table:clients');
+    model.setScopeKind('table');
+    model.setFilter('clients');
+    expect(tables(model)).toEqual(['clients']);
+    expect(labelsOf(model)).toContain('id'); // table ouverte : colonnes entières
+    expect(labelsOf(model)).toContain('nom');
+    await model.toggle('o:public:table:clients'); // refermée : rien ne la rouvre
+    expect(labelsOf(model)).not.toContain('id');
+    model.setScopeKind('view');
+    model.setFilter('vue');
+    await model.toggle('o:public:view:vue_clients');
+    expect(labelsOf(model)).toContain('vue_clients');
+    expect(labelsOf(model)).toContain('ref'); // colonnes de la vue ouverte, non filtrées
+    expect(labelsOf(model)).toContain('libelle');
+    model.setScopeKind('column'); // la portée Colonnes, elle, filtre
+    model.setFilter('nom');
+    expect(labelsOf(model)).toContain('nom');
+    expect(labelsOf(model)).not.toContain('id');
+  });
+
+  it('les épingles sont propres à la connexion et retirées si le schéma disparaît', async () => {
     const { api, model } = make();
     await model.setConnection('prod');
-    model.setFilterSchema('ventes');
+    model.togglePin('ventes');
+    model.togglePin('public');
     api.schemas = ['public'];
     await model.refreshAll();
-    expect(model.filterSchema).toBeNull();
-    model.setFilterSchema('public');
+    expect(model.pinned).toEqual(['public']);
     await model.setConnection('dev');
-    expect(model.filterSchema).toBeNull();
+    expect(model.pinned).toEqual([]);
+    expect(model.perimeter).toBe('all');
+    await model.setConnection('prod');
+    expect(model.pinned).toEqual(['public']); // retrouvées au retour
+    model.applyPins({ prod: ['inconnu'] });
+    expect(model.pinned).toEqual([]); // schéma inexistant ignoré
+    model.applyPins({ prod: ['public'] }); // réglage modifié à la main
+    expect(model.pinned).toEqual(['public']);
+    model.applyPins({});
+    expect(model.pinned).toEqual([]);
   });
 
   it('CA-L3-15 : charge tout le schéma (3 pages) avec progression', async () => {
     const { api, model } = make(undefined, { searchDelayMs: 1e9 });
     api.objects.public = big(450);
     await model.setConnection('prod');
-    model.setFilterSchema('public');
+    model.togglePin('public');
+    model.setPerimeter('pinned');
     model.setFilter('t_0449');
     await flush();
     await flush();
@@ -670,7 +752,8 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
       }
     ];
     await model.setConnection('prod');
-    model.setFilterSchema('public');
+    model.togglePin('public');
+    model.setPerimeter('pinned');
     model.setScopeKind('column');
     model.setFilter('nom');
     for (let i = 0; i < 30; i++) {
@@ -827,5 +910,29 @@ describe('CA-L21-05 voyant des schémas aux colonnes en cache', () => {
     expect(api.statusCalls.length).toBeGreaterThan(0);
     expect(model.columnsCached('public')).toBe(true);
     expect(model.columnsCached('ventes')).toBe(false);
+  });
+});
+
+describe('CA-L21-07 icône d’actualisation d’un schéma', () => {
+  it('le schéma est signalé pendant l’actualisation, puis retiré, même en cas d’erreur', async () => {
+    const { api, model } = make();
+    await model.setConnection('prod');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>(r => (release = r));
+    api.refreshSchemaCatalog = async () => {
+      await gate;
+      return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
+    };
+    const running = model.refreshSchema('public');
+    expect(model.refreshingSchemas.has('public')).toBe(true);
+    release();
+    await running;
+    expect(model.refreshingSchemas.has('public')).toBe(false);
+    api.refreshSchemaCatalog = async () => {
+      throw new Error('boom');
+    };
+    await model.refreshSchema('public');
+    expect(model.refreshingSchemas.size).toBe(0);
+    expect(model.catalogStatusError).not.toBeNull();
   });
 });

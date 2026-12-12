@@ -280,3 +280,32 @@ test('CA-L12-11 : l’enregistrement montre le dossier cible et propose de l’o
   ).toBeVisible();
   await page.contents.deleteDirectory('vexp-audit-dossier');
 });
+
+test('CA-L12-13 : « Changer de dossier… » ferme la boîte, ouvre le sélecteur une seule fois, puis la boîte revient', async ({
+  page
+}) => {
+  await openTree(page);
+  const tab = await newSql(page);
+  await write(page, 'SELECT 1');
+  await tab
+    .getByRole('button', { name: 'Enregistrer le script (.sql)' })
+    .click();
+  const change = page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Changer de dossier…' });
+  await change.dblclick(); // plusieurs clics : un seul sélecteur
+  const picker = page.getByRole('dialog', { name: /dossier/i });
+  await expect(picker).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await picker.getByRole('button', { name: 'Annuler' }).click();
+  // La boîte « Enregistrer sous » revient avec le nom conservé, sans autre sélecteur empilé.
+  await expect(page.getByRole('dialog')).toHaveCount(1);
+  await expect(
+    page.getByRole('dialog').locator('.jp-VerticaExplorer-saveFolderPath')
+  ).toBeVisible();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Annuler' })
+    .click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+});

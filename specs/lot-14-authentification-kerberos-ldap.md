@@ -26,7 +26,7 @@ connexion. Elle commence par demander à Vertica **quelle authentification il ex
 |---|---|
 | Tests | **Simulation** de tous les cas + **script de diagnostic** à lancer chez l'utilisateur (la validation réelle vient de lui). |
 | Mot de passe | **Jamais conservé** : utilisé une fois (kinit ou connexion), puis effacé. |
-| Échecs | **Un seul essai** ; mot de passe refusé = arrêt et nouvelle saisie ; on passe à LDAP seulement si Kerberos échoue pour une autre cause (pas de `krb5.conf`, KDC injoignable, service inconnu…). |
+| Échecs | **Un seul essai** ; mot de passe refusé = arrêt et nouvelle saisie ; on passe à LDAP (secours) si Kerberos échoue pour une autre cause (pas de `krb5.conf`, KDC injoignable, service inconnu…). |
 | Login | Variable d'environnement **`kerberos_user_name`** (nom exact donné par l'utilisateur, en minuscules), puis saisie. |
 | Domaine par défaut | Variable d'environnement **`KERBEROS_DEFAULT_REALM`** ; à défaut, `default_realm` de `krb5.conf`. |
 
@@ -48,7 +48,7 @@ connexion. Elle commence par demander à Vertica **quelle authentification il ex
 - **EXG-L14-01** — La tentative de connexion **actuelle** reste la première et n'est pas modifiée ; la suite ne démarre que sur un échec classé `AUTH_FAILED` (marqueurs existants). Un échec réseau (hôte injoignable, délai dépassé) ne déclenche **jamais** la boîte d'authentification.
 - **EXG-L14-02** — **Login** : valeur de la variable d'environnement **`kerberos_user_name`** (nom respecté tel quel, y compris la casse) ; si elle est absente ou vide, saisie dans la boîte, pré-remplie avec le dernier login utilisé (le login n'est pas un secret ; le mot de passe n'est jamais mémorisé).
 - **EXG-L14-03** — **Négociation** : une sonde ouvre une connexion, envoie le message de démarrage avec le nom d'utilisateur et lit **uniquement** la première demande d'authentification du serveur, puis ferme. Résultats reconnus : *aucune*, *mot de passe* (clair, MD5, SHA-512 : LDAP et mot de passe interne sont indiscernables côté client), *Kerberos (GSS)*, *OAuth*, *inconnu*. La sonde n'envoie aucun mot de passe, a un délai de 5 s, et son résultat n'est pas conservé au-delà de la demande en cours.
-- **EXG-L14-04** — **Ordre des méthodes** : *Kerberos* → Kerberos seul ; *mot de passe* → LDAP seul ; *aucune* → connexion normale ; *OAuth* → message (hors périmètre) ; *inconnu* ou sonde en échec → Kerberos puis LDAP. Le mot de passe n'est demandé que si une méthode en a besoin (Kerberos avec ticket valide : pas de mot de passe).
+- **EXG-L14-04** — **Ordre des méthodes** (D-102) : **Kerberos en première intention, LDAP en secours**, quelle que soit la réponse de la sonde (*Kerberos*, *mot de passe*, *inconnu* ou sonde en échec → Kerberos puis LDAP) ; *aucune* → connexion normale ; *OAuth* → message (hors périmètre). Le mot de passe n'est demandé que si une méthode en a besoin (Kerberos avec ticket valide : pas de mot de passe).
 - **EXG-L14-05** — **Kerberos disponible** : `/etc/krb5.conf` (ou le fichier désigné par `KRB5_CONFIG`) existe, est lisible, et le module Kerberos est importable. Sinon l'étape est sautée et la raison est affichée (« aucune configuration Kerberos sur cette machine »).
 - **EXG-L14-06** — **Principal** : `login@DOMAINE` ; le domaine vient de la variable d'environnement **`KERBEROS_DEFAULT_REALM`**, sinon du `default_realm` de `krb5.conf` ; un login qui contient déjà `@` est utilisé tel quel.
 - **EXG-L14-07** — **Ticket** : si le cache de tickets contient un TGT **non expiré** pour ce principal, on l'utilise sans mot de passe ; sinon `kinit` est lancé avec le mot de passe transmis **par l'entrée standard** (jamais en argument de ligne de commande ni dans l'environnement), avec un délai de 15 s ; le cache utilisé est le cache par défaut de l'utilisateur du serveur Jupyter (Q-25).
@@ -68,7 +68,7 @@ Route nouvelle `POST /vertica-explorer/api/connections/<nom>/authenticate` (corp
 
 ## Critères d'acceptation
 
-- **CA-L14-01** — Ordre des méthodes pour chaque réponse de la sonde (aucune, mot de passe, Kerberos, OAuth, inconnu, échec de la sonde) (pytest).
+- **CA-L14-01** — Ordre des méthodes pour chaque réponse de la sonde (aucune, mot de passe, Kerberos, OAuth, inconnu, échec de la sonde) : Kerberos puis LDAP, y compris quand la sonde annonce un mot de passe (pytest).
 - **CA-L14-02** — La sonde ne lit que la première demande d'authentification, n'envoie aucun mot de passe, respecte son délai et ferme la connexion (pytest, serveur simulé).
 - **CA-L14-03** — Kerberos : `krb5.conf` absent ou illisible → étape sautée avec raison ; principal construit avec le domaine de la variable, de `krb5.conf`, ou déjà présent dans le login (pytest).
 - **CA-L14-04** — Ticket valide → aucun `kinit` ; ticket absent ou expiré → `kinit` avec le mot de passe **par l'entrée standard** (jamais dans les arguments ni l'environnement) (pytest, processus simulé).

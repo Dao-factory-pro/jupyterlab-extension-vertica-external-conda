@@ -60,6 +60,7 @@ raison de ce choix. Il garde la main : tout est une **proposition** de la liste 
 - **EXG-L13-16** — La **fin de la saisie** (le mot ou la chaîne `schéma.table` sous le curseur) est lue en tenant compte des guillemets : un guillemet **fermant** n'est jamais pris pour une saisie commencée. Avant la correction, `… JOIN "Ventes"."Commandes" ` (guillemet fermant puis espace) était lu comme un identifiant en cours, la table devenait « Ventes » sans schéma et l'auto-complétion répondait « Objet introuvable : <schéma par défaut>.Ventes » (D-89).
 - **EXG-L13-17** — Une table **écrite sans schéma** dans la requête (à gauche du `JOIN` ou jointe) est cherchée **dans le schéma par défaut, puis dans les autres schémas** (recherche globale) ; ses colonnes viennent du schéma où elle est trouvée, pas du schéma par défaut.
 - **EXG-L13-18** — Vertica ne distingue pas les majuscules des minuscules : un schéma ou une table tapé avec une autre casse que celle du catalogue (`ventes.clients` pour `Ventes.Clients`) retrouve ses colonnes ; le message « Suggestions indisponibles » n'apparaît que si rien n'est trouvé.
+- **EXG-L13-19** — **Alias automatique** (D-106) : toute table **ajoutée** par l'auto-complétion (après `FROM` ou `JOIN`, après `schéma.`, ou requête `SELECT * FROM …`) est écrite suivie d'un **alias court** (`public.clients c`). L'alias reprend les initiales d'un nom composé (`clients_actifs` → `ca`, `Mes Données` → `md`), sinon la première lettre, puis des lettres de plus. Il n'est **jamais** le nom ou l'alias d'une table déjà dans la requête, ni un mot réservé, ni le début du nom d'une table sans alias de la requête ; en cas de conflit, une autre lettre, puis un chiffre, est ajoutée. Cet alias est le même que celui des conditions de jointure (EXG-L13-13).
 - **EXG-L13-10** — Les propositions n'apparaissent que dans une requête de lecture dont le texte analysé est cohérent ; tout échec (colonnes introuvables, erreur du serveur) est silencieux, comme le reste de l'auto-complétion, et n'empêche pas les autres propositions.
 
 ### Transverse
@@ -106,6 +107,7 @@ Tables : `clients(id INT, nom VARCHAR, pays VARCHAR, created_at TIMESTAMP)`, `co
 - **CA-L13-18** — Table sans schéma à gauche du `JOIN`, ou jointe, située hors du schéma par défaut : la condition est proposée ; si la table est dans le schéma par défaut, elle y reste prioritaire (jest, EXG-L13-17).
 - **CA-L13-19** — `ventes.clients JOIN ventes.commandes` et `c.` sur un alias de `ventes.clients` retrouvent les colonnes malgré la casse (jest, EXG-L13-18).
 - **CA-L13-20** — Table inconnue partout : aucune proposition et la cause est donnée (jest, EXG-L13-18).
+- **CA-L13-21** — Une table ajoutée est suivie d'un alias court (`public.clients c`, `ventes.clients_vip cv`, `"Mes Données" md`) ; si `c` est déjà pris dans la requête (`FROM clients c JOIN com…`), la table reçoit un autre alias (`co`) ; une requête `SELECT * FROM schéma.table` propose aussi l'alias (jest, EXG-L13-19).
 
 ## Tests attendus
 

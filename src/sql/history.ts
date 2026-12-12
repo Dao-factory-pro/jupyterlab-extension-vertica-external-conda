@@ -1,8 +1,9 @@
+import { Observable } from '../observable';
 /** Historique des requetes SQL (EXG-L9-05, EXG-L9-06) : texte et heure seulement, jamais de resultats. */
 
 export const MAX_HISTORY = 100;
 /** Une requete plus longue ne peut de toute facon pas etre executee (backend, MAX_SQL_LENGTH). */
-export const MAX_HISTORY_SQL_LENGTH = 100_000;
+const MAX_HISTORY_SQL_LENGTH = 100_000;
 
 export interface IHistoryEntry {
   sql: string;
@@ -29,26 +30,14 @@ function isEntry(value: unknown): value is IHistoryEntry {
 }
 
 /** Historique partage entre les onglets SQL ; la plus recente en premier. */
-export class SqlHistory {
+export class SqlHistory extends Observable {
   entries: IHistoryEntry[] = [];
-  version = 0;
-  private _listeners = new Set<() => void>();
 
   constructor(
     private readonly _storage: IHistoryStorage | null = null,
     private readonly _now: () => number = Date.now
-  ) {}
-
-  subscribe = (listener: () => void): (() => void) => {
-    this._listeners.add(listener);
-    return () => this._listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private _emit(): void {
-    this.version++;
-    this._listeners.forEach(l => l());
+  ) {
+    super();
   }
 
   /** Relit l'historique enregistre ; un contenu invalide est ignore (jamais d'erreur). */

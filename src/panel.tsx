@@ -7,7 +7,7 @@ import { ErrorBlock } from './errors';
 import { HelpButton } from './help';
 import { verticaIcon } from './icon';
 import { labels } from './labels';
-import { SCOPE_KINDS, ScopeKind, TreeModel } from './tree/model';
+import { Perimeter, SCOPE_KINDS, ScopeKind, TreeModel } from './tree/model';
 import { TreeView } from './tree/TreeView';
 
 export const PANEL_ID = 'vertica-explorer:panel';
@@ -349,12 +349,11 @@ const SCOPE_LABELS: Record<ScopeKind, () => string> = {
 
 function Search(props: { model: TreeModel }): JSX.Element {
   const { model } = props;
-  const ctx = model.contextSchema();
   const kindLabel = (kind: string) =>
     kind === 'table' ? labels.groupTables : labels.groupViews;
   const globalShown =
     model.searchStatus !== 'idle' &&
-    (model.searchStatus !== 'done' || !model.contextSchema());
+    (model.searchStatus !== 'done' || model.perimeter === 'all');
   return (
     <div className="jp-VerticaExplorer-section">
       <div className="jp-VerticaExplorer-searchRow">
@@ -385,29 +384,19 @@ function Search(props: { model: TreeModel }): JSX.Element {
         <div className="jp-VerticaExplorer-field">
           <span className="jp-VerticaExplorer-fieldLabel">
             {labels.scopeLabel}{' '}
-            <span
+            <select
               className="jp-VerticaExplorer-schemaScope"
-              title={labels.filterSchemaHint}
+              aria-label={labels.filterPerimeterLabel}
+              title={labels.filterPerimeterHint}
+              value={model.perimeter}
+              disabled={model.pinned.length === 0}
+              onChange={e => model.setPerimeter(e.target.value as Perimeter)}
             >
-              {ctx === null ? (
-                <span className="jp-VerticaExplorer-schemaAll">
-                  {labels.filterAllSchemas}
-                </span>
-              ) : (
-                <>
-                  <span className="jp-VerticaExplorer-schemaChip">{ctx}</span>
-                  <button
-                    type="button"
-                    className="jp-VerticaExplorer-chipRemove"
-                    title={labels.filterRemoveSchema}
-                    aria-label={labels.filterRemoveSchema}
-                    onClick={() => model.setFilterSchema(null)}
-                  >
-                    ✕
-                  </button>
-                </>
-              )}
-            </span>
+              <option value="all">{labels.filterAllSchemas}</option>
+              <option value="pinned">
+                {`${labels.filterPinnedSchemas} (${model.pinned.length})`}
+              </option>
+            </select>
           </span>
           <select
             className="jp-VerticaExplorer-select"

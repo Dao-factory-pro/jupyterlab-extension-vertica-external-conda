@@ -119,6 +119,10 @@ test('CA-L9-07 : « Enregistrer le script (.sql) » écrit la requête dans un f
   expect(await readFile(page, 'vexp-test-sql/ma_requete.sql')).toBe(
     'SELECT id, nom\nFROM public.clients;'
   );
+  // L'onglet prend le nom du fichier sans « .sql » (CA-L9-12).
+  await expect(
+    page.locator('.lm-TabBar-tabLabel', { hasText: /^ma_requete$/ })
+  ).toBeVisible();
   // Même nom : jamais d'écrasement, un suffixe est ajouté et signalé.
   await write(page, 'SELECT 2');
   await tab

@@ -1,7 +1,7 @@
 import { labels } from '../labels';
 
 /** Gabarit par defaut : le SQL brut. */
-export const RAW_TEMPLATE = 'raw';
+const RAW_TEMPLATE = 'raw';
 const PLACEHOLDER = '{sql}';
 
 /** Message d'erreur si le gabarit est refuse, sinon null (EXG-L5-07). */

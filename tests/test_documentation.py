@@ -1,7 +1,7 @@
 """Documentation : schemas a jour, liens valides, aucun document orphelin.
 
 Point d'entree humain : ``docs/synthese.md``. Il doit renvoyer vers chaque document de ``docs/``
-(archives comprises) et chaque fiche de lot ; chaque schema SVG doit etre affiche quelque part.
+et chaque fiche de lot ; chaque schema SVG doit etre affiche quelque part.
 """
 
 from __future__ import annotations

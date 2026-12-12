@@ -8,11 +8,11 @@ import { ReactWidget, codeIcon } from '@jupyterlab/ui-components';
 import { Message } from '@lumino/messaging';
 import * as React from 'react';
 
-import { resultCsv, statsCsv } from '../files/csv';
+import { STATS_CSV_HEADER, statsRows } from '../files/csv';
 import { IFileService } from '../files/types';
-import { ErrorBlock } from '../errors';
-import { Elapsed } from '../elapsed';
+import { RunStatus } from '../run-status';
 import { HelpButton } from '../help';
+import { tabNameOf } from '../files/names';
 import { labels } from '../labels';
 import { VirtualGrid } from '../table/Grid';
 import { StatsView } from '../stats/StatsView';
@@ -32,7 +32,8 @@ import {
   setErrorMark,
   wordEnd
 } from './editor-marks';
-import { splitStatements, statementRangeAt } from './split';
+import { splitStatements, statementRangeAt, statementRanges } from './split';
+import { tableLinkExtension } from './table-link';
 
 const CM_TYPES: Record<CompletionKind, string> = {
   keyword: 'keyword',
@@ -46,7 +47,7 @@ const CM_TYPES: Record<CompletionKind, string> = {
 };
 
 /** Validation du nombre de lignes saisi (1 a `max`, entier) ; renvoie le plafond si invalide. */
-export function sqlRowsError(text: string, max: number): string | null {
+function sqlRowsError(text: string, max: number): string | null {
   const t = text.trim();
   return !/^[1-9][0-9]*$/.test(t) || Number(t) > max ? String(max) : null;
 }
@@ -65,6 +66,14 @@ export interface ISqlWidgetOptions {
   getMaxSampleRows(): number;
   getDefaultSchema(): string;
   initialSql: string;
+  /** Ouvre l'apercu d'une table ou vue (Ctrl + clic sur son nom ou son alias, E-04) ; absent : pas de lien. */
+  openTable?(target: {
+    connection: string;
+    schema: string;
+    object: string;
+  }): void;
+  /** Titres des autres onglets SQL ouverts, pour ne pas donner deux fois le meme (E-03, D-107). */
+  otherTitles?(): string[];
   /** Fichiers (enregistrer, ouvrir, CSV) et historique partage (lot 9). */
   files: IFileService;
   history: SqlHistory;
@@ -97,6 +106,11 @@ function SqlTab(props: { widget: SqlWidget }): JSX.Element {
     }
   };
   widget.runHandler = run;
+  const runAll = (): void => {
+    if (invalid === null) {
+      widget.executeAll(Number(rowsText.trim()));
+    }
+  };
 
   return (
     <div className="jp-VerticaExplorer-sqlTab">
@@ -173,6 +187,15 @@ function SqlTab(props: { widget: SqlWidget }): JSX.Element {
           >
             {labels.sqlRun}
           </button>
+          <button
+            type="button"
+            className="jp-mod-styled jp-VerticaExplorer-btn"
+            disabled={running || invalid !== null || !widget.connection}
+            title={labels.sqlRunAllTitle}
+            onClick={runAll}
+          >
+            {labels.sqlRunAll}
+          </button>
           {running && (
             <button
               type="button"
@@ -198,6 +221,31 @@ function SqlTab(props: { widget: SqlWidget }): JSX.Element {
         aria-label={labels.sqlEditorLabel}
       />
       <div className="jp-VerticaExplorer-sqlResult">
+        {controller.batch && (
+          <div className="jp-VerticaExplorer-status" role="status">
+            {labels.sqlBatchRunning
+              .replace('{i}', String(controller.batch.index))
+              .replace('{n}', String(controller.batch.total))}
+          </div>
+        )}
+        {controller.batchSummary && !controller.batch && (
+          <div
+            className="jp-VerticaExplorer-secondary"
+            role="status"
+            data-batch-summary
+          >
+            {controller.batchSummary.stoppedAt === 0
+              ? labels.sqlBatchCancelled
+              : controller.batchSummary.stoppedAt === null
+                ? labels.sqlBatchDone.replace(
+                    '{n}',
+                    String(controller.batchSummary.total)
+                  )
+                : labels.sqlBatchStopped
+                    .replace('{i}', String(controller.batchSummary.stoppedAt))
+                    .replace('{n}', String(controller.batchSummary.total))}
+          </div>
+        )}
         <div
           className="jp-VerticaExplorer-switch"
           role="group"
@@ -395,24 +443,7 @@ function SqlResultPane(props: { widget: SqlWidget }): JSX.Element {
         </div>
       )}
       <div className="jp-VerticaExplorer-previewBody">
-        {controller.status === 'running' && (
-          <div
-            className="jp-VerticaExplorer-status"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="jp-VerticaExplorer-spinner" aria-hidden="true" />
-            {labels.previewRunning} <Elapsed />
-          </div>
-        )}
-        {controller.status === 'cancelled' && (
-          <div className="jp-VerticaExplorer-empty" role="status">
-            {labels.previewCancelled}
-          </div>
-        )}
-        {controller.status === 'error' && controller.error && (
-          <ErrorBlock error={controller.error} />
-        )}
+        <RunStatus status={controller.status} error={controller.error} />
         {controller.status === 'idle' && !result && (
           <div className="jp-VerticaExplorer-empty">{labels.sqlEmpty}</div>
         )}
@@ -566,7 +597,56 @@ export class SqlWidget extends ReactWidget {
     }
   }
 
+  /**
+   * « Tout executer » : toutes les requetes du texte (ou de la selection s'il y en a plusieurs) l'une apres
+   * l'autre, arret a la premiere erreur (E-02, D-108).
+   */
+  executeAll(rows: number, whole = true): void {
+    const editor = this._editor as CodeMirrorEditor | null;
+    const text = this.editorText();
+    let items = statementRanges(text);
+    if (!whole && editor) {
+      const range = editor.editor.state.selection.main;
+      if (!range.empty) {
+        items = statementRanges(
+          editor.editor.state.sliceDoc(range.from, range.to),
+          range.from
+        );
+      }
+    }
+    if (items.length === 0) {
+      return;
+    }
+    for (const item of items) {
+      this.options.history.add(item.text);
+    }
+    void this.controller.runMany(
+      items.map(i => ({ sql: i.text, offset: i.from })),
+      rows,
+      item => {
+        this._lastOffset = item.offset;
+      }
+    );
+  }
+
+  /** Nombre de requetes de la selection (0 si rien n'est selectionne). */
+  selectedStatements(): number {
+    const editor = this._editor as CodeMirrorEditor | null;
+    if (!editor) {
+      return 0;
+    }
+    const range = editor.editor.state.selection.main;
+    return range.empty
+      ? 0
+      : statementRanges(editor.editor.state.sliceDoc(range.from, range.to))
+          .length;
+  }
+
   execute(rows: number): void {
+    if (this.selectedStatements() > 1) {
+      this.executeAll(rows, false);
+      return;
+    }
     const { sql, offset } = this.currentStatement();
     this._lastOffset = offset;
     // L'historique garde le texte lance, jamais le resultat (EXG-L9-05).
@@ -587,11 +667,34 @@ export class SqlWidget extends ReactWidget {
       Notification.warning(labels.fileNothing, { autoClose: 4000 });
       return;
     }
-    await this.options.files.saveText({
+    const path = await this.options.files.saveText({
       kind: 'sql',
       baseName: 'requete',
       text
     });
+    if (path !== null) {
+      this.setTabName(path);
+    }
+  }
+
+  /**
+   * L'onglet prend le nom du fichier enregistre ou charge, sans `.sql` ; un numero est ajoute si un autre
+   * onglet porte deja ce titre (E-03, D-107). Le titre n'est pas conserve apres un redemarrage.
+   */
+  setTabName(path: string): void {
+    const base = tabNameOf(path);
+    if (base === '') {
+      return;
+    }
+    const taken = new Set(
+      (this.options.otherTitles?.() ?? []).map(t => t.toLowerCase())
+    );
+    let label = base;
+    for (let n = 2; taken.has(label.toLowerCase()); n++) {
+      label = `${base} (${n})`;
+    }
+    this.title.label = label;
+    this.title.caption = path;
   }
 
   /**
@@ -599,15 +702,17 @@ export class SqlWidget extends ReactWidget {
    * rien d'execute (EXG-L11-10).
    */
   async openFile(): Promise<void> {
-    const text = await this.options.files.pickSqlText();
-    if (text === null) {
+    const picked = await this.options.files.pickSqlText();
+    if (picked === null) {
       return;
     }
+    const { text, path } = picked;
     if (text.trim() === '') {
       Notification.warning(labels.fileNoStatement, { autoClose: 6000 });
       return;
     }
     this.setEditorText(text);
+    this.setTabName(path);
     Notification.success(
       labels.fileLoaded.replace('{n}', String(splitStatements(text).length)),
       { autoClose: 5000 }
@@ -643,7 +748,7 @@ export class SqlWidget extends ReactWidget {
     void this.options.files.saveText({
       kind: 'csv',
       baseName: 'requete_result',
-      text: resultCsv(result.columns, rows),
+      csv: { header: result.columns.map(c => c.name), rows },
       truncated: result.truncatedCells.length
     });
   }
@@ -660,7 +765,7 @@ export class SqlWidget extends ReactWidget {
     void this.options.files.saveText({
       kind: 'csv',
       baseName: 'requete_stats',
-      text: statsCsv(columns)
+      csv: { header: STATS_CSV_HEADER, rows: statsRows(columns) }
     });
   }
 
@@ -726,6 +831,18 @@ export class SqlWidget extends ReactWidget {
       config: { lineNumbers: true, lineWrap: 'on' },
       extensions: [
         autocompletion({ override: [source] }),
+        ...(this.options.openTable
+          ? tableLinkExtension({
+              getData: () => data,
+              getDefaultSchema: () => this.options.getDefaultSchema(),
+              open: link =>
+                this.options.openTable?.({
+                  connection: this.connection,
+                  schema: link.schema,
+                  object: link.name
+                })
+            })
+          : []),
         errorMarkField,
         activeStatementPlugin,
         Prec.highest(

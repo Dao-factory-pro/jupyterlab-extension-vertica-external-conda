@@ -1,6 +1,6 @@
 /** Noms de fichiers ecrits par l'extension (EXG-L9-01 a 03) : validation, extension, nom unique. */
 
-export const MAX_FILE_NAME_LENGTH = 150;
+const MAX_FILE_NAME_LENGTH = 150;
 
 /** Message d'erreur (cle de libelle) si `name` est refuse, sinon null. */
 export function fileNameError(name: string): 'empty' | 'invalid' | null {
@@ -99,4 +99,10 @@ export async function uniqueName(
     }
   }
   throw new Error('Aucun nom de fichier libre.');
+}
+
+/** Nom d'onglet d'un chemin de fichier : dernier element, sans l'extension `.sql` (E-03, D-107). */
+export function tabNameOf(path: string): string {
+  const file = path.split('/').pop() ?? '';
+  return file.replace(/\.sql$/i, '');
 }

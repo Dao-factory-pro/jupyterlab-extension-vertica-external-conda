@@ -2,8 +2,7 @@ import { Dialog, showDialog } from '@jupyterlab/apputils';
 import * as React from 'react';
 
 import { HelpButton } from '../help';
-import { ErrorBlock } from '../errors';
-import { Elapsed } from '../elapsed';
+import { RunStatus } from '../run-status';
 import { labels } from '../labels';
 import { StatsController, sampleError } from './controller';
 import { statsModel, usedMetricIndexes } from '../table/models';
@@ -200,27 +199,11 @@ export function StatsView(props: {
       )}
 
       <div className="jp-VerticaExplorer-statsBody">
-        {running && (
-          <div
-            className="jp-VerticaExplorer-status"
-            role="status"
-            aria-live="polite"
-          >
-            <span className="jp-VerticaExplorer-spinner" aria-hidden="true" />
-            {labels.previewRunning} <Elapsed />
-          </div>
-        )}
-        {controller.status === 'cancelled' && (
-          <div className="jp-VerticaExplorer-empty" role="status">
-            {labels.previewCancelled}
-          </div>
-        )}
-        {controller.status === 'error' && controller.error && (
-          <ErrorBlock
-            error={controller.error}
-            onRetry={() => void controller.run()}
-          />
-        )}
+        <RunStatus
+          status={controller.status}
+          error={controller.error}
+          onRetry={() => void controller.run()}
+        />
         {controller.status === 'done' && result && (
           <FilterBar
             state={controller.table}

@@ -17,7 +17,7 @@ const TOPICS: Record<HelpTopic, () => { title: string; body: string }> = {
 };
 
 /** Une aide, decoupee : l'essentiel d'abord, puis des sections repliables (P-16). */
-export interface IHelpContent {
+interface IHelpContent {
   essentials: string[];
   sections: { heading: string; items: string[] }[];
 }
@@ -26,7 +26,7 @@ export interface IHelpContent {
  * Lit le libelle d'une aide : une ligne `! ...` est un point essentiel, `## ...` ouvre une
  * section, les autres lignes sont des details de la section courante.
  */
-export function parseHelp(body: string): IHelpContent {
+function parseHelp(body: string): IHelpContent {
   const content: IHelpContent = { essentials: [], sections: [] };
   for (const raw of body.split('\n')) {
     const line = raw.trim();
@@ -46,7 +46,7 @@ export function parseHelp(body: string): IHelpContent {
   return content;
 }
 
-export function helpContent(topic: HelpTopic): IHelpContent {
+function helpContent(topic: HelpTopic): IHelpContent {
   return parseHelp(TOPICS[topic]().body);
 }
 
@@ -105,7 +105,7 @@ class HelpWidget extends ReactWidget {
 }
 
 /** Ouvre l'aide d'un ecran dans une boite de dialogue (EXG-L0-11, P-16). */
-export async function openHelp(topic: HelpTopic): Promise<void> {
+async function openHelp(topic: HelpTopic): Promise<void> {
   const { title } = TOPICS[topic]();
   await showDialog({
     title: `${labels.help} — ${title}`,

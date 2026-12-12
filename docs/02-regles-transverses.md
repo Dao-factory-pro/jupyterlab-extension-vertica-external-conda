@@ -74,10 +74,9 @@ Ces règles s'appliquent à tous les lots. Chaque règle a un identifiant
 
 ## Réseau et cache
 
-- **RT-20 Aucun flux vers Internet.** Le code livré ne contient ni URL externe, ni module réseau, ni téléchargement
-  (`test_aucun_reseau.py`) ; le serveur refuse en plus toute connexion vers une adresse publique (`reseau.py`), et le navigateur limite l'extension à son serveur
-  Jupyter et signale toute requête de données de la page vers une autre origine (`network-guard.ts`, D-72). Seul l'outil de
-  construction `tools/build_fat_wheel.py` télécharge, hors poste. Voir [sécurité réseau](securite-reseau.md) (D-67, D-68).
+- **RT-20 Aucun flux vers Internet.** Le code livré ne contient ni URL externe, ni module réseau, ni téléchargement ; le serveur refuse
+  en plus toute connexion vers une adresse publique, et le navigateur limite l'extension à son serveur Jupyter. Détail, tests et limites :
+  [sécurité réseau](securite-reseau.md) (D-67, D-68, D-72).
 - **RT-21 Cache du catalogue.** Le catalogue est lu une fois par connexion, gardé 24 h en mémoire du serveur, actualisable en entier
   ou par schéma ; les projections n'y entrent jamais. Voir [le cache du catalogue](cache-catalogue.md) (D-69, D-70).
 

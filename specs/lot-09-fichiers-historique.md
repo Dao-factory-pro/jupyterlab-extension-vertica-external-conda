@@ -35,6 +35,8 @@ l'explorateur de fichiers de JupyterLab : aucun téléchargement par le navigate
 - **EXG-L9-06** — Le bouton « Historique » ouvre la liste (heure, début de la requête sur une ligne), avec un champ de recherche (sous-chaîne, insensible à la casse) ; cliquer une entrée la **rappelle dans l'éditeur** sans l'exécuter ; « Effacer l'historique » demande une confirmation. Si le texte de l'éditeur n'est pas vide, n'est pas déjà dans l'historique et va être remplacé (rappel ou chargement de fichier), **il y est ajouté d'abord** : rien n'est perdu.
 - **EXG-L9-07** — « Ouvrir » affiche le sélecteur de fichiers de JupyterLab (fichiers du serveur) ; le texte est découpé en instructions (`;` hors chaînes `'…'`, `$$…$$`, identifiants `"…"` et commentaires `--`, `/* */` ; instructions vides ou réduites à des commentaires ignorées) ; la **dernière** instruction est placée dans l'éditeur et les **précédentes** dans l'historique, dans l'ordre du fichier (l'avant-dernière est donc la plus récente de l'historique). Un fichier à une seule instruction la place dans l'éditeur. Rien n'est exécuté. Fichier vide, sans instruction ou de plus de 1 000 000 de caractères : message, rien n'est modifié. *(Le chargement ne passe plus par l'historique : EXG-L11-10.)*
 - **EXG-L9-08** — Aucune des fonctions ci-dessus n'envoie de données à un service externe ; l'historique n'est jamais écrit dans les journaux du serveur et le texte des requêtes n'est jamais inclus dans un message d'erreur d'écriture.
+- **EXG-L9-13** — **Titre de l'onglet SQL** (E-03, D-107) : après « Enregistrer le script » ou « Ouvrir un script », l'onglet prend le **nom du fichier sans `.sql`** (info-bulle : le chemin). Si un autre onglet SQL porte déjà ce titre, un numéro est ajouté (`requete (2)`). Seul le titre est concerné : il n'est pas conservé après un redémarrage, et le nom du fichier est déjà rendu unique à l'enregistrement.
+- **EXG-L9-14** — **Export CSV contrôlé** (E-05, D-111) : avant d'écrire un CSV (aperçu, statistiques, résultat SQL), les données sont analysées (`analyzeCsv`). Un **risque** est détecté si un champ contient un retour à la ligne, un caractère de contrôle (ou U+2028/2029/0085) ou le séparateur ; les guillemets seuls ne sont pas un risque (ils sont doublés). Selon le réglage `csvAsk` (`risk` par défaut, `always`, `never`), une boîte « Export CSV : vérification » s'ouvre alors **avant** le choix du nom, avec le nombre de champs concernés et un séparateur absent des données (proposé) ; l'utilisateur choisit : **séparateur** (`,` `;` tabulation `|`), **tout entre guillemets**, **retours à la ligne et caractères de contrôle** (gardés entre guillemets, supprimés, remplacés par une espace, par `\n`/`\r` littéraux, par un code HTML `&#10;` ou URL `%0A`), **marque UTF-8 (BOM)** pour Excel. Sans risque, ou avec `never`, le fichier est écrit avec les valeurs par défaut des réglages `csvDelimiter`, `csvQuoteAll`, `csvSpecial`, `csvBom` (défauts : `,`, non, garder, non : format d'EXG-L9-04 inchangé). Annuler la boîte n'écrit rien. Un lecteur CSV de contrôle (`parseCsv`, `roundTrips`) relit le texte produit.
 
 ## Contrat
 
@@ -55,12 +57,14 @@ millisecondes), au plus 100 éléments.
 - **CA-L9-09** — Galata : exécuter deux requêtes les place dans l'historique (la plus récente d'abord), le rappel d'une entrée remplace le texte sans l'exécuter, la recherche filtre, « Effacer » demande confirmation ; l'historique survit au rechargement de la page et est partagé par deux onglets SQL (EXG-L9-05, 06).
 - **CA-L9-10** — Galata : « Ouvrir » sur un fichier de trois instructions met la troisième dans l'éditeur et les deux premières dans l'historique ; un fichier sans instruction affiche un message (EXG-L9-07). *(Remplacé par CA-L11-12.)*
 - **CA-L9-11** — Les libellés (boutons, boîtes, notifications, aide) existent en français et en anglais ; l'aide du lot 0 mentionne ces fonctions (EXG-L0-08, EXG-L0-11).
+- **CA-L9-12** — `tabNameOf` donne le nom sans `.sql` (casse ignorée, dossiers retirés) ; Galata : après l'enregistrement de `ma_requete`, l'onglet s'appelle `ma_requete` ; deux onglets au même titre reçoivent `(2)` (EXG-L9-13).
+- **CA-L9-13** — `analyzeCsv` compte les champs à retour à la ligne / contrôle et ceux qui contiennent le séparateur, propose un séparateur absent des données, et ne signale pas un risque pour un guillemet seul ; `buildCsv` applique séparateur, `quoteAll`, les six traitements des caractères spéciaux et le BOM ; `parseCsv` relit le texte produit et `roundTrips` est vrai pour toutes les options ; avec les options par défaut le résultat est identique à `toCsv` (EXG-L9-14).
 
 ## Tests attendus
 
 | CA | Niveau | Vertica réel |
 |---|---|---|
-| CA-L9-01 à 06, 11 | jest | non |
+| CA-L9-01 à 06, 11, 13 | jest | non |
 | CA-L9-07 à 10 | e2e Galata (vrai serveur Jupyter, API simulée) | non |
 
 ## Questions ouvertes liées

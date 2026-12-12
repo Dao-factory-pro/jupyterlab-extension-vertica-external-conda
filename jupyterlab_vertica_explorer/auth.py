@@ -153,11 +153,10 @@ class Method(StrEnum):
 
 
 def methods_for(result: ProbeResult) -> list[Method]:
-    """Methodes a essayer, dans l'ordre (EXG-L14-04) ; vide si aucune n'a de sens."""
-    if result is ProbeResult.KERBEROS:
-        return [Method.KERBEROS]
-    if result is ProbeResult.LDAP:
-        return [Method.LDAP]
+    """Methodes a essayer, dans l'ordre (EXG-L14-04) ; vide si aucune n'a de sens.
+
+    Kerberos d'abord, quelle que soit la reponse de la sonde ; LDAP (mot de passe) en secours.
+    """
     if result in (ProbeResult.NONE, ProbeResult.OAUTH):
         return []
     return [Method.KERBEROS, Method.LDAP]

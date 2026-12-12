@@ -127,7 +127,7 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   gap: 6px;
 }
 
-.jp-vertica-explorer-spinner {
+.jp-VerticaExplorer-spinner {
   display: inline-block;
   width: 10px;
   height: 10px;
@@ -135,10 +135,10 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   border: 2px solid var(--jp-border-color2);
   border-top-color: var(--jp-brand-color1);
   border-radius: 50%;
-  animation: jp-vertica-explorer-spin 0.8s linear infinite;
+  animation: jp-VerticaExplorer-spin 0.8s linear infinite;
 }
 
-@keyframes jp-vertica-explorer-spin {
+@keyframes jp-VerticaExplorer-spin {
   to {
     transform: rotate(360deg);
   }
@@ -229,6 +229,15 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
 .jp-VerticaExplorer-label {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.jp-VerticaExplorer-refreshSpinner {
+  flex: none;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  margin: 0 0 0 5px;
+  border-width: 2px;
 }
 
 /* Voyant : les colonnes du schema sont dans le cache (lot 21). */
@@ -781,39 +790,23 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   border-color: var(--jp-brand-color0);
 }
 
-/* Schema auquel le filtre est limite (EXG-L3-11) */
-.jp-VerticaExplorer-schemaAll {
-  color: var(--jp-ui-font-color2);
-}
-
-.jp-VerticaExplorer-schemaChip {
-  padding: 0 6px;
-  border-radius: 8px;
-  font-weight: 600;
-  color: var(--jp-ui-font-color0);
-  background: var(--jp-brand-color4);
-  border: var(--jp-border-width) solid var(--jp-brand-color2);
-}
-
-.jp-VerticaExplorer-chipRemove {
-  margin-left: 2px;
-  padding: 0 4px;
-  border: none;
-  background: transparent;
-  color: var(--jp-ui-font-color1);
-  cursor: pointer;
+/* Perimetre du filtre et schemas epingles (EXG-L3-11) */
+.jp-VerticaExplorer-schemaScope {
+  max-width: 55%;
   font-size: var(--jp-ui-font-size0);
 }
 
-.jp-VerticaExplorer-chipRemove:hover {
-  border-radius: 3px;
-  background: var(--jp-layout-color1);
-  color: var(--jp-error-color1);
+.jp-VerticaExplorer-sectionHeading {
+  padding: 4px 6px 2px;
+  font-size: var(--jp-ui-font-size0);
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--jp-ui-font-color2);
 }
 
-.jp-VerticaExplorer-chipRemove:focus-visible {
-  outline: 2px solid var(--jp-brand-color1);
-  outline-offset: 1px;
+.jp-VerticaExplorer-pinMark {
+  margin-left: 4px;
+  font-size: var(--jp-ui-font-size0);
 }
 
 /* Lignes suivantes de l'apercu (EXG-L6-13) */
@@ -1125,4 +1118,11 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   margin: 0;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+
+/* Ctrl + clic sur une table ou un alias de l'editeur SQL : apercu (E-04) */
+.jp-VerticaExplorer-tableLink {
+  text-decoration: underline;
+  cursor: pointer;
+  color: var(--jp-content-link-color);
 }

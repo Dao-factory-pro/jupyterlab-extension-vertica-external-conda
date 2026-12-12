@@ -96,7 +96,7 @@ async function run(
 describe('CA-L13-01 SELECT * en début de requête', () => {
   it('un nom de table seul propose la requête complète en premier si le nom est exact', async () => {
     const r = await run('clients');
-    expect(r.items[0].apply).toBe('SELECT * FROM public.clients');
+    expect(r.items[0].apply).toBe('SELECT * FROM public.clients c');
     expect(r.items[0].kind).toBe('snippet');
     expect(r.items[0].from).toBe(0);
     expect(r.items[1].label).toBe('clients');
@@ -106,21 +106,21 @@ describe('CA-L13-01 SELECT * en début de requête', () => {
     const r = await run('cli');
     const labels = r.items.map(i => i.label);
     expect(labels.indexOf('clients')).toBeLessThan(
-      labels.indexOf('SELECT * FROM public.clients')
+      labels.indexOf('SELECT * FROM public.clients c')
     );
-    expect(labels).toContain('SELECT * FROM public.clients');
+    expect(labels).toContain('SELECT * FROM public.clients c');
   });
 
   it('un nom qualifié cherche dans ce schéma et remplace tout le texte saisi', async () => {
     const r = await run('ventes.cli');
     const item = r.items.find(i => i.kind === 'snippet');
-    expect(item?.apply).toBe('SELECT * FROM ventes.clients');
+    expect(item?.apply).toBe('SELECT * FROM ventes.clients c');
     expect(item?.from).toBe(0);
   });
 
   it('schéma par défaut réglable ; jamais de LIMIT dans la requête générée', async () => {
     const other = await run('clients', { defaultSchema: 'ventes' });
-    expect(other.items[0].apply).toBe('SELECT * FROM ventes.clients');
+    expect(other.items[0].apply).toBe('SELECT * FROM ventes.clients c');
     const plain = await run('clients');
     expect(plain.items[0].apply).not.toContain('LIMIT');
   });
@@ -128,13 +128,13 @@ describe('CA-L13-01 SELECT * en début de requête', () => {
   it('identifiants cités si nécessaire', async () => {
     const r = await run('Mes');
     expect(
-      r.items.some(i => i.apply === 'SELECT * FROM public."Mes Données"')
+      r.items.some(i => i.apply === 'SELECT * FROM public."Mes Données" md')
     ).toBe(true);
   });
 
   it('nouvelle requête après un « ; » ; la position du texte remplacé est celle du mot', async () => {
     const r = await run('SELECT 1;\nclients');
-    expect(r.items[0].apply).toBe('SELECT * FROM public.clients');
+    expect(r.items[0].apply).toBe('SELECT * FROM public.clients c');
     expect(r.items[0].from).toBe('SELECT 1;\n'.length);
   });
 
@@ -344,32 +344,33 @@ describe('CA-L13-10 le schéma est toujours écrit devant une table ajoutée', (
     const clients = from.items.find(
       i => i.label === 'clients' && i.kind === 'table'
     );
-    expect(clients?.apply).toBe('public.clients');
+    expect(clients?.apply).toBe('public.clients c');
     expect(clients?.detail).toContain('public');
     const join = await run('SELECT * FROM clients c JOIN com');
+    // `c` est déjà pris par `clients c` : un autre alias est choisi (D-106).
     expect(join.items.find(i => i.label === 'commandes')?.apply).toBe(
-      'public.commandes'
+      'public.commandes co'
     );
     const other = await run('SELECT * FROM cli', { defaultSchema: 'ventes' });
     expect(other.items.find(i => i.label === 'clients')?.apply).toBe(
-      'ventes.clients'
+      'ventes.clients c'
     );
   });
 
   it('en début de requête aussi, et les noms à espaces sont cités', async () => {
     const start = await run('clients');
     expect(start.items.find(i => i.kind === 'table')?.apply).toBe(
-      'public.clients'
+      'public.clients c'
     );
     const quoted = await run('SELECT * FROM Mes');
     expect(quoted.items.find(i => i.label === 'Mes Données')?.apply).toBe(
-      'public."Mes Données"'
+      'public."Mes Données" md'
     );
   });
 
   it('déjà qualifiée (ventes.cli) : le nom seul, le schéma est déjà écrit', async () => {
     const r = await run('SELECT * FROM ventes.cli');
-    expect(r.items.find(i => i.label === 'clients')?.apply).toBe('clients');
+    expect(r.items.find(i => i.label === 'clients')?.apply).toBe('clients c');
   });
 });
 
@@ -386,10 +387,12 @@ describe('CA-L13-11 le schéma écrit est celui où la table a été trouvée', 
 
   it('une table d’un autre schéma est proposée avec son propre schéma', async () => {
     const r = await run('SELECT * FROM clients_v', {}, withSearch());
-    const vip = r.items.find(i => i.apply === 'ventes.clients_vip');
+    const vip = r.items.find(i => i.apply === 'ventes.clients_vip cv');
     expect(vip?.label).toBe('ventes.clients_vip');
     expect(vip?.detail).toContain('ventes');
-    expect(r.items.some(i => i.apply === 'public.clients_vip')).toBe(false);
+    expect(r.items.some(i => i.apply.startsWith('public.clients_vip'))).toBe(
+      false
+    );
   });
 
   it('même nom dans plusieurs schémas : propositions distinctes, schéma par défaut d’abord', async () => {
@@ -398,21 +401,21 @@ describe('CA-L13-11 le schéma écrit est celui où la table a été trouvée', 
     const applies = tables.map(i => i.apply);
     // schéma par défaut d'abord, puis les autres schémas par ordre alphabétique
     expect(applies.slice(0, 4)).toEqual([
-      'public.clients',
-      'archives.clients',
-      'ventes.clients',
-      'ventes.clients_vip'
+      'public.clients c',
+      'archives.clients c',
+      'ventes.clients c',
+      'ventes.clients_vip cv'
     ]);
     expect(new Set(tables.map(i => i.label)).size).toBe(tables.length);
   });
 
   it('en début de requête : « SELECT * » avec le schéma trouvé, nom exact en premier', async () => {
     const r = await run('clients_vip', {}, withSearch());
-    expect(r.items[0].apply).toBe('SELECT * FROM ventes.clients_vip');
+    expect(r.items[0].apply).toBe('SELECT * FROM ventes.clients_vip cv');
     const exact = await run('clients', {}, withSearch());
-    expect(exact.items[0].apply).toBe('SELECT * FROM public.clients');
+    expect(exact.items[0].apply).toBe('SELECT * FROM public.clients c');
     expect(
-      exact.items.some(i => i.apply === 'SELECT * FROM ventes.clients')
+      exact.items.some(i => i.apply === 'SELECT * FROM ventes.clients c')
     ).toBe(true);
   });
 
@@ -425,7 +428,7 @@ describe('CA-L13-11 le schéma écrit est celui où la table a été trouvée', 
     };
     const r = await run('SELECT * FROM cli', {}, data);
     expect(r.items.find(i => i.label === 'clients')?.apply).toBe(
-      'public.clients'
+      'public.clients c'
     );
   });
 
@@ -462,5 +465,30 @@ describe('CA-L13-09 noms de tables après FROM et JOIN', () => {
     expect(
       afterWhere.items.some(i => i.label === 'commandes' && i.kind === 'table')
     ).toBe(false);
+  });
+});
+
+describe('CA-L13-21 alias automatique d’une table ajoutée (D-106)', () => {
+  it('alias court, jamais un nom déjà pris dans la requête', async () => {
+    const first = await run('SELECT * FROM cli');
+    expect(first.items.find(i => i.label === 'clients')?.apply).toBe(
+      'public.clients c'
+    );
+    const taken = await run('SELECT * FROM clients c JOIN cli');
+    expect(taken.items.find(i => i.label === 'clients')?.apply).toBe(
+      'public.clients cl'
+    );
+    const free = await run('SELECT * FROM clients c JOIN com');
+    expect(free.items.find(i => i.label === 'commandes')?.apply).toBe(
+      'public.commandes co'
+    );
+  });
+
+  it('l’alias de la table d’origine est pris en compte même sans alias saisi', async () => {
+    const r = await run('SELECT * FROM clients JOIN com');
+    // « c » commence « clients » (table sans alias) : refusé, donc « co ».
+    expect(r.items.find(i => i.label === 'commandes')?.apply).toBe(
+      'public.commandes co'
+    );
   });
 });

@@ -53,25 +53,26 @@ export const STATS_CSV_HEADER = [
   'falses'
 ];
 
+export function statsRows(columns: IStatsColumn[]): CsvCell[][] {
+  return columns.map(c => [
+    c.name,
+    c.type,
+    c.family,
+    c.nonNull,
+    c.nulls,
+    c.nullRate,
+    c.distinct,
+    c.min,
+    c.max,
+    c.avg,
+    c.stddev,
+    c.minLength,
+    c.maxLength,
+    c.trues,
+    c.falses
+  ]);
+}
+
 export function statsCsv(columns: IStatsColumn[]): string {
-  return toCsv(
-    STATS_CSV_HEADER,
-    columns.map(c => [
-      c.name,
-      c.type,
-      c.family,
-      c.nonNull,
-      c.nulls,
-      c.nullRate,
-      c.distinct,
-      c.min,
-      c.max,
-      c.avg,
-      c.stddev,
-      c.minLength,
-      c.maxLength,
-      c.trues,
-      c.falses
-    ])
-  );
+  return toCsv(STATS_CSV_HEADER, statsRows(columns));
 }
