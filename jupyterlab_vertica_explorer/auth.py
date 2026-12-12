@@ -14,12 +14,14 @@ import logging
 import os
 import re
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+from . import causes
 from .errors import ExplorerError
 from .secrets_filter import sanitize
 
@@ -30,8 +32,15 @@ ENV_LOGIN = "kerberos_user_name"
 ENV_REALM = "KERBEROS_DEFAULT_REALM"
 ENV_KRB5_CONFIG = "KRB5_CONFIG"
 DEFAULT_KRB5_CONFIG = "/etc/krb5.conf"
+#: Delai de kinit : meme nom que l'extension SMB (D-113) ; l'ancien nom reste lu.
+ENV_KINIT_TIMEOUT = "KERBEROS_KINIT_TIMEOUT_SECONDS"
+ENV_KINIT_TIMEOUT_LEGACY = "VEXP_KINIT_TIMEOUT_SECONDS"
 PROBE_TIMEOUT_SECONDS = 5.0
 KINIT_TIMEOUT_SECONDS = 15.0
+#: Renouvellement des qu'il reste moins de 20 % de la duree de vie (seuil de l'extension SMB).
+RENEWAL_THRESHOLD = 0.20
+#: Sous ce seuil (secondes restantes), le ticket est signale « expire bientot ».
+EXPIRING_THRESHOLD_SECONDS = 30 * 60
 
 
 def _env_float(name: str, default: float) -> float:
@@ -47,7 +56,8 @@ def probe_timeout() -> float:
 
 
 def kinit_timeout() -> float:
-    return _env_float("VEXP_KINIT_TIMEOUT_SECONDS", KINIT_TIMEOUT_SECONDS)
+    legacy = _env_float(ENV_KINIT_TIMEOUT_LEGACY, KINIT_TIMEOUT_SECONDS)
+    return _env_float(ENV_KINIT_TIMEOUT, legacy)
 
 
 # -- negociation ------------------------------------------------------------------------------
@@ -185,7 +195,7 @@ def kerberos_unavailable_reason(environ: Mapping[str, str] | None = None) -> str
     if krb5_config_path(environ) is None:
         return "no_config"
     if not kerberos_module_available():
-        return "no_module"
+        return "no_library"
     return None
 
 
@@ -225,6 +235,20 @@ def db_user(login: str) -> str:
     return login.split("@", 1)[0]
 
 
+def login_valid(login: str) -> bool:
+    """Pas de « - » en tete (kinit le lirait comme une option), ni caractere de controle.
+
+    Le login sans domaine ne doit pas etre vide non plus (``@DOMAINE``).
+    """
+    return (
+        bool(login)
+        and not login.startswith("-")
+        and len(login) <= 256
+        and not any(ord(c) < 32 or ord(c) == 127 for c in login)
+        and bool(db_user(login))
+    )
+
+
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -242,6 +266,16 @@ _EXPIRES = re.compile(
     r"^\s*(\d{2}/\d{2}/\d{2,4}\s+\d{2}:\d{2}:\d{2})\s+(\d{2}/\d{2}/\d{2,4}\s+\d{2}:\d{2}:\d{2})\s+(krbtgt/\S+)",
     re.M,
 )
+_DATE_FORMATS = ("%m/%d/%y %H:%M:%S", "%m/%d/%Y %H:%M:%S")
+
+
+def _parse_date(text: str) -> float | None:
+    for fmt in _DATE_FORMATS:
+        try:
+            return time.mktime(time.strptime(text.strip(), fmt))
+        except ValueError:
+            continue
+    return None
 
 
 def has_valid_ticket(
@@ -259,23 +293,130 @@ def has_valid_ticket(
         return False
     moment = time.time() if now is None else now
     for match in _EXPIRES.finditer(done.stdout or ""):
-        for fmt in ("%m/%d/%y %H:%M:%S", "%m/%d/%Y %H:%M:%S"):
-            try:
-                expires = time.mktime(time.strptime(match.group(2).strip(), fmt))
-            except ValueError:
-                continue
-            if expires > moment:
-                return True
-            break
+        expires = _parse_date(match.group(2))
+        if expires is not None and expires > moment:
+            return True
     return False
 
 
+def current_ticket(runner: Runner = _run, timeout: float = 5.0) -> dict[str, Any] | None:
+    """Principal, debut et fin du premier TGT lus par ``klist`` ; ``None`` sans ticket."""
+    try:
+        done = runner(["klist"], input=None, timeout=timeout)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    out = done.stdout or ""
+    name, dates = _PRINCIPAL.search(out), _EXPIRES.search(out)
+    if name is None or dates is None:
+        return None
+    start, end = _parse_date(dates.group(1)), _parse_date(dates.group(2))
+    if start is None or end is None:
+        return None
+    return {"principal": name.group(1), "start": start, "end": end}
+
+
+_renewal_lock = threading.Lock()
+_renewal_failed = False
+
+
+def renewal_failed() -> bool:
+    """Vrai tant que le dernier renouvellement a echoue (il faut se reconnecter)."""
+    with _renewal_lock:
+        return _renewal_failed
+
+
+def _set_renewal_failed(value: bool) -> None:
+    global _renewal_failed
+    with _renewal_lock:
+        _renewal_failed = value
+
+
+def renew_if_needed(
+    runner: Runner = _run, now: float | None = None, ticket: dict[str, Any] | None = None
+) -> dict[str, bool]:
+    """``kinit -R`` quand il reste moins de 20 % de la duree de vie, sans mot de passe (EXG-L22-04).
+
+    Renvoie ``{"renewed", "due", "failed"}``. Un echec signifie que le ticket n'est plus
+    renouvelable (ou expire) : l'utilisateur doit se reconnecter avec son mot de passe.
+    """
+    ticket = ticket if ticket is not None else current_ticket(runner)
+    if ticket is None:
+        return {"renewed": False, "due": False, "failed": False}
+    moment = time.time() if now is None else now
+    lifetime = ticket["end"] - ticket["start"]
+    remaining = ticket["end"] - moment
+    if lifetime <= 0 or remaining >= RENEWAL_THRESHOLD * lifetime:
+        _set_renewal_failed(False)  # ticket sain (par exemple obtenu depuis un terminal)
+        return {"renewed": False, "due": False, "failed": False}
+    if remaining <= 0:
+        _set_renewal_failed(True)  # expire : plus renouvelable
+        return {"renewed": False, "due": True, "failed": True}
+    try:
+        done = runner(["kinit", "-R"], input=None, timeout=kinit_timeout())
+    except (OSError, subprocess.SubprocessError):
+        done = None
+    if done is not None and done.returncode == 0:
+        _set_renewal_failed(False)
+        LOG.info("Ticket Kerberos renouvele")
+        return {"renewed": True, "due": True, "failed": False}
+    _set_renewal_failed(True)
+    LOG.info("Ticket Kerberos non renouvelable : connexion a redemander")
+    return {"renewed": False, "due": True, "failed": True}
+
+
+def ticket_status(
+    login: str | None,
+    environ: Mapping[str, str] | None = None,
+    runner: Runner = _run,
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Etat du ticket du ``login`` sans contacter le KDC, apres renouvellement (EXG-L22-04).
+
+    ``state`` : ``ok``, ``expiring`` (moins de 30 min), ``absent`` (aucun ticket, ticket expire ou
+    ticket d'un autre principal) ou ``None`` quand on ne peut rien dire (Kerberos indisponible,
+    login inconnu ou invalide). Le renouvellement ne touche que le ticket du login demande.
+    """
+    reason = kerberos_unavailable_reason(environ)
+    status: dict[str, Any] = {
+        "available": reason is None,
+        "reason": reason,
+        "state": None,
+        "principal": None,
+        "expiresInS": None,
+        "renewalFailed": False,
+    }
+    if reason is not None or not login or not login_valid(login):
+        return status
+    expected = build_principal(login, default_realm(environ))
+    status["principal"] = expected
+    ticket = current_ticket(runner)
+    mine = ticket is not None and ticket["principal"].lower() == expected.lower()
+    if mine and ticket is not None:
+        if renew_if_needed(runner, now, ticket)["renewed"]:
+            ticket = current_ticket(runner) or ticket
+        status["renewalFailed"] = renewal_failed()
+    remaining = (ticket["end"] - (time.time() if now is None else now)) if mine and ticket else 0
+    if not mine or remaining <= 0:
+        status["state"] = "absent"
+        status["expiresInS"] = 0 if mine else None
+    else:
+        status["state"] = "expiring" if remaining < EXPIRING_THRESHOLD_SECONDS else "ok"
+        status["expiresInS"] = int(remaining)
+    return status
+
+
 class KinitFailure(StrEnum):
-    REFUSED = "password"  # mot de passe refuse : arret, on ne passe pas a LDAP (EXG-L14-09)
-    KDC = "kdc"
-    CLOCK = "clock"
-    PRINCIPAL = "principal"
-    MISSING = "missing"
+    """Causes d'echec de ``kinit`` : cles communes aux extensions (``causes.py``, D-113)."""
+
+    INVALID_LOGIN = "invalid_login"
+    PASSWORD_REFUSED = "password_refused"  # arret : on ne passe pas a LDAP (EXG-L14-09)
+    ACCOUNT_LOCKED = "account_locked"  # arret aussi : un autre essai n'aiderait pas (D-113)
+    KDC_UNREACHABLE = "kdc_unreachable"
+    CLOCK_SKEW = "clock_skew"
+    UNKNOWN_PRINCIPAL = "unknown_principal"
+    KINIT_MISSING = "kinit_missing"
     TIMEOUT = "timeout"
     OTHER = "other"
 
@@ -283,13 +424,15 @@ class KinitFailure(StrEnum):
 def classify_kinit_error(stderr: str) -> KinitFailure:
     text = stderr.lower()
     if "preauthentication failed" in text or "password incorrect" in text:
-        return KinitFailure.REFUSED
+        return KinitFailure.PASSWORD_REFUSED
+    if any(word in text for word in ("locked", "expired", "revoked", "disabled")):
+        return KinitFailure.ACCOUNT_LOCKED
     if "clock skew" in text:
-        return KinitFailure.CLOCK
+        return KinitFailure.CLOCK_SKEW
     if "cannot contact any kdc" in text or "cannot find kdc" in text or "network" in text:
-        return KinitFailure.KDC
+        return KinitFailure.KDC_UNREACHABLE
     if "not found in kerberos database" in text or "client not found" in text:
-        return KinitFailure.PRINCIPAL
+        return KinitFailure.UNKNOWN_PRINCIPAL
     return KinitFailure.OTHER
 
 
@@ -297,16 +440,19 @@ def run_kinit(
     principal: str, password: str, runner: Runner = _run, timeout: float | None = None
 ) -> KinitFailure | None:
     """``kinit`` avec le mot de passe sur l'entree standard ; ``None`` si le ticket est obtenu."""
+    if not login_valid(principal):  # defense en profondeur : jamais d'option dans argv
+        return KinitFailure.INVALID_LOGIN
     timeout = kinit_timeout() if timeout is None else timeout
     try:
         done = runner(["kinit", principal], input=password + "\n", timeout=timeout)
     except FileNotFoundError:
-        return KinitFailure.MISSING
+        return KinitFailure.KINIT_MISSING
     except subprocess.TimeoutExpired:
         return KinitFailure.TIMEOUT
     except (OSError, subprocess.SubprocessError):
         return KinitFailure.OTHER
     if done.returncode == 0:
+        _set_renewal_failed(False)
         return None
     return classify_kinit_error(done.stderr or "")
 
@@ -360,28 +506,38 @@ class Authenticator:
 
     def info(self, conn_info: dict[str, Any], login: str | None) -> dict[str, Any]:
         """Etat affiche dans la boite (jamais de secret) : login, Kerberos, methode, TLS."""
-        reason = kerberos_unavailable_reason(self._environ)
         realm = default_realm(self._environ)
-        ticket: bool | None = None
         result = ProbeResult.UNKNOWN
-        if login:
+        valid = bool(login) and login_valid(login or "")
+        if login and valid:
             result = self._probe(conn_info, db_user(login))
-            if reason is None:
-                ticket = has_valid_ticket(build_principal(login, realm), self._runner)
+        status = self.ticket(login if valid else None)
+        ticket: bool | None = None if status["state"] is None else status["state"] != "absent"
         return {
             "login": env_login(self._environ),
             "method": result.value if login else None,
             "kerberos": {
-                "available": reason is None,
-                "reason": reason,
+                "available": status["available"],
+                "reason": status["reason"],
                 "realm": realm,
                 "ticket": ticket,
+                "state": status["state"],
+                "expiresInS": status["expiresInS"],
+                "renewalFailed": status["renewalFailed"],
             },
             "encrypted": str(conn_info.get("tlsmode", "")).lower() not in ("", "disable"),
         }
 
+    def ticket(self, login: str | None) -> dict[str, Any]:
+        """Etat du ticket Kerberos du ``login`` (renouvele si besoin), sans secret (EXG-L22-03)."""
+        return ticket_status(login, self._environ, self._runner)
+
     def authenticate(self, conn_info: dict[str, Any], login: str, password: str) -> AuthOutcome:
         """Ouvre la connexion avec la premiere methode qui reussit ; un seul essai par methode."""
+        if not login_valid(login):  # avant toute sonde, tout kinit (EXG-L22-01)
+            raise ExplorerError(
+                "INVALID_REQUEST", causes.message("invalid_login"), KinitFailure.INVALID_LOGIN.value
+            )
         result = self._probe(conn_info, db_user(login))
         methods = methods_for(result)
         if result is ProbeResult.OAUTH:
@@ -400,11 +556,11 @@ class Authenticator:
                 outcome = self._try_password(conn_info, login, password, reasons)
             if outcome is not None:
                 return outcome
+        # Chaque raison est dite en clair (EXG-L22-02) ; `detail` garde les cles techniques.
         raise ExplorerError(
             "AUTH_UNAVAILABLE",
-            "Aucune méthode d'authentification n'a abouti : "
-            + ", ".join(reasons or ["inconnu"])
-            + ".",
+            "Aucune méthode d'authentification n'a abouti. "
+            + " ".join(causes.describe_reason(reason) for reason in reasons),
             ",".join(reasons),
         )
 
@@ -418,8 +574,13 @@ class Authenticator:
         principal = build_principal(login, default_realm(self._environ))
         if not has_valid_ticket(principal, self._runner):
             failure = run_kinit(principal, password, self._runner)
-            if failure is KinitFailure.REFUSED:
-                raise ExplorerError("AUTH_REFUSED", "Mot de passe refusé.", "kinit:password")
+            if failure in (KinitFailure.PASSWORD_REFUSED, KinitFailure.ACCOUNT_LOCKED):
+                # Un seul essai, et pas d'autre methode avec ce mot de passe (EXG-L14-09, D-113).
+                raise ExplorerError(
+                    "AUTH_REFUSED", causes.message(failure.value), f"kinit:{failure.value}"
+                )
+            if failure is KinitFailure.INVALID_LOGIN:
+                raise ExplorerError("INVALID_REQUEST", causes.message(failure.value), failure.value)
             if failure is not None:
                 reasons.append(f"kerberos:{failure.value}")
                 return None
@@ -452,6 +613,8 @@ class Authenticator:
             kind = classify_connect_error(exc)
             LOG.info("Connexion par mot de passe refusee : %s", kind)
             if kind == "refused":
-                raise ExplorerError("AUTH_REFUSED", "Mot de passe refusé.", "password") from None
+                raise ExplorerError(
+                    "AUTH_REFUSED", causes.message("password_refused"), "password"
+                ) from None
             reasons.append(f"password:{kind}")
             return None

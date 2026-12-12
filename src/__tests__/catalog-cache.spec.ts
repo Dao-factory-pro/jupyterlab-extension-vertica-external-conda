@@ -7,7 +7,7 @@ describe('P-12 : le cache de l’auto-complétion suit le catalogue', () => {
     const api = {
       listSchemas: async () => {
         appels += 1;
-        return ['public'];
+        return [{ name: 'public' }];
       }
     } as any;
     const data = new ApiCompletionData(api, () => 'prod');

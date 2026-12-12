@@ -370,6 +370,28 @@ class AuthInfoHandler(ExplorerHandler):
         self.finish(json.dumps(info))
 
 
+class KerberosTicketHandler(ExplorerHandler):
+    """GET /connections/<nom>/kerberos-ticket : etat du ticket Kerberos, sans secret (lot 22).
+
+    Leger (ni sonde ni connexion) : l'interface l'interroge a intervalle regulier ; un ticket qui
+    approche de son terme est renouvele par ``kinit -R`` (sans mot de passe).
+    """
+
+    @tornado.web.authenticated
+    async def get(self, name: str) -> None:
+        login = self.get_query_argument("login", "").strip() or None
+        loop = asyncio.get_running_loop()
+
+        def work() -> dict[str, Any]:
+            if name not in self.state.manager.list_connections():
+                raise ExplorerError("CONNECTION_NOT_FOUND", f"Connexion inconnue : {name}", "")
+            remembered = self.state.manager.remembered_login(name)
+            return self.state.authenticator.ticket(login or remembered or env_login())
+
+        status = await loop.run_in_executor(self.state.manager.pool, work)
+        self.finish(json.dumps(status))
+
+
 class AuthenticateHandler(ExplorerHandler):
     """POST /connections/<nom>/authenticate : login et mot de passe, une seule fois (lot 14).
 
@@ -494,6 +516,7 @@ def setup_route_handlers(web_app: Any, state: ExplorerState | None = None) -> Ex
         (route("connections"), ConnectionsHandler),
         (route("connections", "([^/]+)", "auth-info"), AuthInfoHandler),
         (route("connections", "([^/]+)", "authenticate"), AuthenticateHandler),
+        (route("connections", "([^/]+)", "kerberos-ticket"), KerberosTicketHandler),
         (route("connections", "([^/]+)", "test"), ConnectionTestHandler),
         (route("connections", "([^/]+)", "close"), ConnectionCloseHandler),
         (route("connections", "([^/]+)", "catalog"), CatalogStatusHandler),

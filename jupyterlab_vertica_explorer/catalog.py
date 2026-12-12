@@ -48,7 +48,14 @@ SQL_INFO_VIEW = (
 )
 
 # --- Chargement du cache (v_catalog uniquement) -----------------------------------------
-SQL_LOAD_SCHEMAS = "SELECT schema_name, is_system_schema FROM v_catalog.schemata"
+# Droits de l'utilisateur sur chaque schema (E-06, D-115), lus dans la meme requete :
+# USAGE = lecture, CREATE = ecriture. Aucune requete de catalogue supplementaire.
+SQL_LOAD_SCHEMAS = (
+    "SELECT schema_name, is_system_schema, "
+    "HAS_SCHEMA_PRIVILEGE(CURRENT_USER(), schema_name, 'USAGE') AS can_use, "
+    "HAS_SCHEMA_PRIVILEGE(CURRENT_USER(), schema_name, 'CREATE') AS can_create "
+    "FROM v_catalog.schemata"
+)
 SQL_LOAD_TABLES = "SELECT table_schema, table_name FROM v_catalog.tables"
 SQL_LOAD_VIEWS = "SELECT table_schema, table_name FROM v_catalog.views"
 SQL_LOAD_TABLE_COLUMNS = (
@@ -104,6 +111,20 @@ def _not_found(what: str, name: str) -> ExplorerError:
     return ExplorerError("OBJECT_NOT_FOUND", f"{what} introuvable : {name}", "")
 
 
+def _access_of(row: tuple[Any, ...]) -> str:
+    """Droit sur un schema : CREATE = ecriture, USAGE seul = lecture, sinon aucun."""
+    if len(row) < 4:
+        return "read"
+    if _as_bool(row[3]):
+        return "write"
+    return "read" if _as_bool(row[2]) else "none"
+
+
+def _set_schemas(entry: _Entry, rows: list[tuple[Any, ...]]) -> None:
+    entry.schemas = {str(r[0]): _as_bool(r[1]) for r in rows}
+    entry.access = {str(r[0]): _access_of(r) for r in rows}
+
+
 def _failed(task: asyncio.Task[Any]) -> bool:
     return not task.cancelled() and task.exception() is not None
 
@@ -119,6 +140,7 @@ class _Entry:
     def __init__(self, loaded_at: float) -> None:
         self.loaded_at = loaded_at
         self.schemas: dict[str, bool] = {}  # nom -> schema systeme ?
+        self.access: dict[str, str] = {}  # nom -> 'write' | 'read' | 'none' (E-06)
         self.objects: dict[str, list[tuple[str, str]]] = {}  # schema -> [(nom, genre)]
         self.kinds: dict[tuple[str, str], str] = {}  # (schema, nom) -> genre
         self.columns: dict[tuple[str, str], Packed] = {}  # colonnes rangees en colonnes (lot 20)
@@ -283,7 +305,7 @@ class Catalog:
         schemas = await self._query(
             connection, SQL_LOAD_SCHEMAS, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
         )
-        entry.schemas = {str(r[0]): _as_bool(r[1]) for r in schemas}
+        _set_schemas(entry, schemas)
         for genre, sql in (("table", SQL_LOAD_TABLES), ("view", SQL_LOAD_VIEWS)):
             rows = await self._query(
                 connection, sql, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
@@ -370,7 +392,7 @@ class Catalog:
         schemas = await self._query(
             connection, SQL_LOAD_SCHEMAS, (), MAX_CATALOG_ROWS, CATALOG_LOAD_TIMEOUT_SECONDS
         )
-        entry.schemas = {str(r[0]): _as_bool(r[1]) for r in schemas}
+        _set_schemas(entry, schemas)
         if schema not in entry.schemas:
             raise _not_found("Schéma", schema)
         tables = await self._query(
@@ -441,7 +463,7 @@ class Catalog:
     async def schemas(self, connection: str, include_system: bool = False) -> dict[str, Any]:
         entry = await self._objects_ready(connection)
         names = sorted(n for n, system in entry.schemas.items() if include_system or not system)
-        return {"schemas": [{"name": n} for n in names]}
+        return {"schemas": [{"name": n, "access": entry.access.get(n, "read")} for n in names]}
 
     # -- objets -------------------------------------------------------------------------
     async def objects(

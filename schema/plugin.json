@@ -1,7 +1,7 @@
 {
   "jupyter.lab.shortcuts": [],
   "title": "Vertica Explorer",
-  "description": "Paramètres de l'explorateur Vertica.",
+  "description": "Paramètres de l'explorateur Vertica. / Settings of the Vertica explorer.",
   "type": "object",
   "properties": {
     "defaultConnection": {

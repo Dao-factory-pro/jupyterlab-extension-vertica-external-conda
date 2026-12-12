@@ -7,7 +7,7 @@ class Api implements IExplorerApi {
     return ['c'];
   }
   async listSchemas() {
-    return ['public'];
+    return [{ name: 'public' }];
   }
   async listObjects(): Promise<IObjectsPage> {
     return {
@@ -44,6 +44,9 @@ class Api implements IExplorerApi {
     return { status: 'ready', loadedAt: null, expiresAt: null, counts: null };
   }
   async getAuthInfo(): Promise<any> {
+    return null;
+  }
+  async getKerberosTicket(): Promise<any> {
     return null;
   }
   async authenticate(): Promise<{ method: string }> {

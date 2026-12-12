@@ -7,6 +7,12 @@ import { ErrorBlock } from './errors';
 import { HelpButton } from './help';
 import { verticaIcon } from './icon';
 import { labels } from './labels';
+import {
+  ticketNeedsSignIn,
+  ticketText,
+  ticketTone,
+  ticketViewOfStatus
+} from './auth/ticket';
 import { Perimeter, SCOPE_KINDS, ScopeKind, TreeModel } from './tree/model';
 import { TreeView } from './tree/TreeView';
 
@@ -181,6 +187,7 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
         </div>
       )}
 
+      {hasConnection && <TicketLine model={model} />}
       {hasConnection && <CatalogLine model={model} />}
       {hasConnection && model.catalogDetails.open && (
         <CatalogDetails model={model} />
@@ -212,6 +219,36 @@ function highlight(text: string, needle: string): React.ReactNode {
       </strong>
       {text.slice(at + wanted.length)}
     </>
+  );
+}
+
+/**
+ * Etat du ticket Kerberos, sous la connexion (lot 22) : valide, expire bientôt, absent ou non
+ * renouvelable, avec « Se connecter ». Rien n'est affiché sans Kerberos ni login connu.
+ */
+function TicketLine(props: { model: TreeModel }): JSX.Element {
+  const { model } = props;
+  const view = ticketViewOfStatus(model.ticket);
+  if (view === null) {
+    return <></>;
+  }
+  return (
+    <div
+      className={`jp-VerticaExplorer-ticket jp-VerticaExplorer-ticket-${ticketTone(view)}`}
+      role="status"
+      aria-live="polite"
+    >
+      <span>{ticketText(view)}</span>
+      {ticketNeedsSignIn(view) && model.canAuthenticate && (
+        <button
+          type="button"
+          className="jp-mod-styled jp-VerticaExplorer-btn"
+          onClick={() => void model.signIn()}
+        >
+          {labels.ticketSignIn}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -389,12 +426,21 @@ function Search(props: { model: TreeModel }): JSX.Element {
               aria-label={labels.filterPerimeterLabel}
               title={labels.filterPerimeterHint}
               value={model.perimeter}
-              disabled={model.pinned.length === 0}
+              disabled={
+                model.pinned.length === 0 &&
+                model.writableSchemas().length === 0
+              }
               onChange={e => model.setPerimeter(e.target.value as Perimeter)}
             >
               <option value="all">{labels.filterAllSchemas}</option>
               <option value="pinned">
                 {`${labels.filterPinnedSchemas} (${model.pinned.length})`}
+              </option>
+              <option
+                value="write"
+                disabled={model.writableSchemas().length === 0}
+              >
+                {`${labels.filterWritableSchemas} (${model.writableSchemas().length})`}
               </option>
             </select>
           </span>

@@ -933,7 +933,7 @@ export class ApiCompletionData implements ICompletionData {
   schemas(): Promise<string[]> {
     const c = this._getConnection();
     return this._cached(this._schemas, c, () =>
-      this._api.listSchemas(c, false)
+      this._api.listSchemas(c, false).then(list => list.map(s => s.name))
     );
   }
 

@@ -804,6 +804,16 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   color: var(--jp-ui-font-color2);
 }
 
+.jp-VerticaExplorer-accessMark {
+  margin-left: 4px;
+  font-size: var(--jp-ui-font-size0);
+  opacity: 0.6;
+}
+
+.jp-VerticaExplorer-accessMark.jp-mod-none {
+  opacity: 0.35;
+}
+
 .jp-VerticaExplorer-pinMark {
   margin-left: 4px;
   font-size: var(--jp-ui-font-size0);
@@ -1043,6 +1053,37 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 
 .jp-VerticaExplorer-catalog-error {
   color: var(--jp-error-color1);
+}
+
+/* Etat du ticket Kerberos, sous la connexion et dans la boite d'authentification (lot 22). */
+.jp-VerticaExplorer-ticket {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 8px 6px;
+  font-size: var(--jp-ui-font-size1);
+  color: var(--jp-ui-font-color2);
+}
+
+.jp-VerticaExplorer-ticket::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--jp-success-color1);
+}
+
+.jp-VerticaExplorer-ticket-warn::before {
+  background: var(--jp-warn-color1);
+}
+
+.jp-VerticaExplorer-ticket-error {
+  color: var(--jp-error-color1);
+}
+
+.jp-VerticaExplorer-ticket-error::before {
+  background: var(--jp-error-color1);
 }
 
 /* Aides (P-16) : l'essentiel en tête, puis des sections repliables. Couleurs : thème uniquement. */

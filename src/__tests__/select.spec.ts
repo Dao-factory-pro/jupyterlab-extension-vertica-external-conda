@@ -100,7 +100,7 @@ async function setup(overrides: Partial<IControllerDeps> = {}) {
   const model = new TreeModel({
     api: {
       listConnections: async () => ['c'],
-      listSchemas: async () => ['public'],
+      listSchemas: async () => [{ name: 'public' }],
       listObjects: async () => ({
         items: [{ name: 'clients', kind: 'table' as const, comment: null }],
         offset: 0,
@@ -135,6 +135,7 @@ async function setup(overrides: Partial<IControllerDeps> = {}) {
         counts: null
       }),
       getAuthInfo: async () => null as never,
+      getKerberosTicket: async () => null as never,
       authenticate: async () => ({ method: 'password' }),
       buildSelect: async () => SQL,
       previewObject: async () => {

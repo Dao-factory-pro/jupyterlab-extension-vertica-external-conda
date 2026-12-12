@@ -104,6 +104,8 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 19 | Menu « État du catalogue » et taille du cache | [lot 19](../specs/lot-19-menu-etat-catalogue.md) | livré ; à valider à l'écran (B40) |
 | 20 | Stockage compact du cache du catalogue | [lot 20](../specs/lot-20-stockage-compact-catalogue.md) | livré ; gain à mesurer (B42) |
 | 21 | Colonnes chargées par schéma, voyant, périmètre conservé | [lot 21](../specs/lot-21-colonnes-par-schema.md) | livré ; à valider (B44) |
+| 22 | Alignement de l'authentification Kerberos avec l'extension SMB | [lot 22](../specs/lot-22-alignement-kerberos.md) | livré ; à valider (B50) |
+| 23 | Alignement de l'interface avec l'extension SMB (préférences bilingues, nom court) | [lot 23](../specs/lot-23-alignement-interface.md) | livré ; à valider (B51) |
 
 « Validé » = joué sur un Vertica réel ou à l'écran par l'utilisateur. Le modèle d'une fiche : [modèle de lot](../specs/_modele-lot.md).
 
@@ -151,7 +153,7 @@ Ce qui n'est **pas** établi aujourd'hui, et où c'est suivi :
 
 Documents de référence : [vision](00-vision.md) · [architecture](01-architecture.md) · [règles transverses](02-regles-transverses.md) ·
 [stratégie de tests](03-strategie-tests.md) · [cache du catalogue](cache-catalogue.md) · [sécurité réseau](securite-reseau.md) ·
-[exploration du catalogue](exploration-catalogue.md) · [dépendances](dependances.md).
+[exploration du catalogue](exploration-catalogue.md) · [dépendances](dependances.md) · [Kerberos commun aux extensions](kerberos-commun.md).
 
 ### Vocabulaire des identifiants
 

@@ -6,6 +6,15 @@ import { ExecutionState, runLong } from './long-run';
 import { isSameOrigin } from './network-guard';
 
 /** Erreur renvoyee par le backend (docs/01-architecture.md). */
+/** Droit de l'utilisateur sur un schema : ecriture (CREATE), lecture (USAGE seul) ou aucun (E-06, D-115). */
+export type SchemaAccess = 'write' | 'read' | 'none';
+
+export interface ISchemaInfo {
+  name: string;
+  /** Absent : droits inconnus (ancien serveur). */
+  access?: SchemaAccess;
+}
+
 export interface IApiError {
   code: string;
   message: string;
@@ -171,11 +180,31 @@ export interface IAuthInfo {
   method: 'kerberos' | 'password' | 'none' | 'oauth' | 'unknown' | null;
   kerberos: {
     available: boolean;
-    reason: 'no_config' | 'no_module' | null;
+    reason: KerberosReason | null;
     realm: string | null;
     ticket: boolean | null;
+    /** Etat du ticket (valeurs communes aux extensions, docs/kerberos-commun.md). */
+    state: TicketState | null;
+    expiresInS: number | null;
+    renewalFailed: boolean;
   };
   encrypted: boolean;
+}
+
+/** Pourquoi Kerberos est inutilisable sur le serveur Jupyter. */
+export type KerberosReason = 'no_config' | 'no_library';
+
+/** `ok`, `expiring` (moins de 30 min) ou `absent` ; `null` quand on ne peut rien dire. */
+export type TicketState = 'ok' | 'expiring' | 'absent';
+
+/** Etat du ticket Kerberos d'une connexion, sans secret (lot 22). */
+export interface IKerberosTicket {
+  available: boolean;
+  reason: KerberosReason | null;
+  state: TicketState | null;
+  principal: string | null;
+  expiresInS: number | null;
+  renewalFailed: boolean;
 }
 
 /** Etat du cache du catalogue d'une connexion (P-12). */
@@ -205,7 +234,10 @@ export interface IExplorerApi {
     withSize?: boolean
   ): Promise<ICatalogStatus>;
   listConnections(): Promise<string[]>;
-  listSchemas(connection: string, includeSystem: boolean): Promise<string[]>;
+  listSchemas(
+    connection: string,
+    includeSystem: boolean
+  ): Promise<ISchemaInfo[]>;
   listObjects(
     connection: string,
     schema: string,
@@ -238,6 +270,11 @@ export interface IExplorerApi {
   closeConnection(connection: string): Promise<void>;
   /** Etat d'authentification d'une connexion (sonde, Kerberos) ; `login` facultatif. */
   getAuthInfo(connection: string, login?: string): Promise<IAuthInfo>;
+  /** Etat du ticket Kerberos (leger : ni sonde ni connexion) ; renouvelle un ticket proche de son terme (lot 22). */
+  getKerberosTicket(
+    connection: string,
+    login?: string
+  ): Promise<IKerberosTicket>;
   /** Authentifie la connexion ; le mot de passe n'est ni conserve ni renvoye. */
   authenticate(
     connection: string,
@@ -403,11 +440,11 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
   async listSchemas(
     connection: string,
     includeSystem: boolean
-  ): Promise<string[]> {
-    const r = await requestAPI<{ schemas: { name: string }[] }>(
+  ): Promise<ISchemaInfo[]> {
+    const r = await requestAPI<{ schemas: ISchemaInfo[] }>(
       'schemas' + query({ connection, includeSystem })
     );
-    return r.schemas.map(s => s.name);
+    return r.schemas;
   }
 
   listObjects(
@@ -520,6 +557,16 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi {
   async getAuthInfo(connection: string, login?: string): Promise<IAuthInfo> {
     return requestAPI<IAuthInfo>(
       `connections/${enc(connection)}/auth-info` +
+        (login ? query({ login }) : '')
+    );
+  }
+
+  async getKerberosTicket(
+    connection: string,
+    login?: string
+  ): Promise<IKerberosTicket> {
+    return requestAPI<IKerberosTicket>(
+      `connections/${enc(connection)}/kerberos-ticket` +
         (login ? query({ login }) : '')
     );
   }

@@ -27,6 +27,7 @@ Le backend expose schémas, tables, vues et colonnes, avec pagination et recherc
 ## Exigences
 
 - **EXG-L2-01** — `GET /schemas` renvoie les schémas visibles de l'utilisateur, triés ; les schémas système sont exclus si `hideSystemSchemas` est vrai.
+- **EXG-L2-12** — **Droits sur les schémas** (E-06, D-115) : chaque schéma de `GET /schemas` porte `access` : `write` (droit `CREATE`), `read` (`USAGE` seul) ou `none`, calculé par `HAS_SCHEMA_PRIVILEGE(CURRENT_USER(), schéma, …)` **dans la requête de chargement des schémas existante** (aucune requête de catalogue supplémentaire). Les droits par table ne sont pas lus.
 - **EXG-L2-02** — `GET /schemas/{schema}/objects` renvoie les tables et vues du schéma avec `name`, `kind` (`table` ou `view`), `comment` éventuel ; filtres `kind` et `q` (sous-chaîne insensible à la casse) ; pagination `offset`/`limit` plafonnée à `pageSize`, avec `hasMore`.
 - **EXG-L2-03** — `GET /schemas/{schema}/objects/{name}/columns` renvoie, dans l'ordre de position, `name`, `type` (type Vertica lisible, avec longueur ou précision), `nullable`, `position`, pour une table comme pour une vue.
 - **EXG-L2-04** — `GET /search?q=` renvoie au plus `limit` objets (`schema`, `name`, `kind`) dont le nom contient `q` ; `q` doit faire au moins 2 caractères.
@@ -83,6 +84,7 @@ Les noms dans les chemins sont encodés en URL.
 - **CA-L2-15** — Sur Vertica réel, `search?q=…` s'exécute sans erreur et renvoie les tables et vues de la fixture dont le nom contient `q` ; les schémas système sont exclus par défaut (EXG-L2-04, EXG-L2-10).
 - **CA-L2-16** — `GET /columns/search` : une colonne de table et une colonne de vue sont trouvées par sous-chaîne insensible à la casse ; `schema=` restreint le résultat ; `q` d'un seul caractère renvoie `INVALID_REQUEST` ; `q="100%"` est littéral ; le plafond `limit` est respecté (EXG-L2-09).
 - **CA-L2-17** — Aucune requête du catalogue (y compris celles-ci) n'utilise un mot réservé de Vertica comme alias : test d'analyse unitaire de `ALL_QUERIES` (EXG-L2-10).
+- **CA-L2-20** — `access` vaut `write`, `read` ou `none` selon `CREATE` et `USAGE` ; le chargement des schémas reste **une seule** requête qui contient `HAS_SCHEMA_PRIVILEGE` (EXG-L2-12).
 - **CA-L2-18** — `/objects/info` : table, table temporaire et vue sont correctement typées ; la date de création est renvoyée en ISO 8601 (ou `null`) ; objet inconnu → 404 ; paramètre manquant → 400 ; la requête n'utilise que des vues de `v_catalog` (EXG-L2-11).
 - **CA-L2-19** — Sur Vertica réel, `object_info` d'une table et d'une vue de la fixture renvoie leur type et une date de création non nulle (EXG-L2-11).
 
@@ -91,7 +93,7 @@ Les noms dans les chemins sont encodés en URL.
 | CA | Niveau | Vertica réel |
 |---|---|---|
 | CA-L2-01 à 07, 09, 12, 13, 15, 16, 19 | intégration | oui |
-| CA-L2-08, 10, 11, 14, 16 (limites), 17, 18 | unitaire / API | non |
+| CA-L2-08, 10, 11, 14, 16 (limites), 17, 18, 20 | unitaire / API | non |
 
 ## Questions ouvertes liées
 

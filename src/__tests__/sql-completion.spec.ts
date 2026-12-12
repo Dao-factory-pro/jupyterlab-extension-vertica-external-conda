@@ -182,7 +182,7 @@ describe('CA-L8-14 auto-complétion : échecs de chargement', () => {
         if (fail) {
           throw new Error('boum');
         }
-        return ['public'];
+        return [{ name: 'public' }];
       }
     } as unknown as IExplorerApi;
     const data = new ApiCompletionData(api, () => 'c');

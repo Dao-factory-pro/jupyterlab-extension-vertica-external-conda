@@ -26,6 +26,15 @@ export interface IMock {
   authAccepted: string;
   /** Chiffrement annonce par GET .../auth-info. */
   encrypted: boolean;
+  /** Etat du ticket Kerberos renvoye par GET .../kerberos-ticket (lot 22). */
+  ticket: {
+    available: boolean;
+    reason: 'no_config' | 'no_library' | null;
+    state: 'ok' | 'expiring' | 'absent' | null;
+    principal: string | null;
+    expiresInS: number | null;
+    renewalFailed: boolean;
+  };
 }
 
 export async function mockApi(page: Page): Promise<IMock> {
@@ -43,7 +52,16 @@ export async function mockApi(page: Page): Promise<IMock> {
     authRequired: false,
     authBodies: [],
     authAccepted: 'bon-mot-de-passe-fictif',
-    encrypted: true
+    encrypted: true,
+    // Par defaut : pas de Kerberos sur le serveur, donc aucune ligne d'etat du ticket.
+    ticket: {
+      available: false,
+      reason: 'no_config',
+      state: null,
+      principal: null,
+      expiresInS: null,
+      renewalFailed: false
+    }
   };
   // Apercus lents en attente d'une annulation : identifiant d'execution -> liberation.
   const pending = new Map<string, () => void>();
@@ -68,15 +86,22 @@ export async function mockApi(page: Page): Promise<IMock> {
     if (path === 'connections') {
       return json(route, { connections: ['dev', 'prod'] });
     }
+    if (path.endsWith('/kerberos-ticket')) {
+      return json(route, mock.ticket);
+    }
     if (path.endsWith('/auth-info')) {
       return json(route, {
         login: 'alice',
-        method: 'password',
+        method: mock.ticket.available ? 'kerberos' : 'password',
         kerberos: {
-          available: false,
-          reason: 'no_config',
+          available: mock.ticket.available,
+          reason: mock.ticket.reason,
           realm: null,
-          ticket: null
+          ticket:
+            mock.ticket.state === null ? null : mock.ticket.state !== 'absent',
+          state: mock.ticket.state,
+          expiresInS: mock.ticket.expiresInS,
+          renewalFailed: mock.ticket.renewalFailed
         },
         encrypted: mock.encrypted
       });

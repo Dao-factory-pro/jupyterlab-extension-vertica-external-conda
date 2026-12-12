@@ -168,9 +168,36 @@ def test_CA_L2_14_le_sql_ne_reference_que_v_catalog():
 
 
 # ---------------------------------------------------------------- schemas
+async def test_CA_L2_20_droits_sur_les_schemas_dans_la_meme_requete():
+    """CA-L2-20 : CREATE = ecriture, USAGE seul = lecture, aucun = aucun ; une seule requete."""
+    donnees = CatalogueData(
+        schemas=[
+            ("public", False, True, True),
+            ("ventes", False, True, False),
+            ("prive", False, False, False),
+            ("v_catalog", True, True, False),
+        ]
+    )
+    cat, ex = make_catalog(catalogue=donnees)
+    res = await cat.schemas("c")
+    assert {s["name"]: s["access"] for s in res["schemas"]} == {
+        "public": "write",
+        "ventes": "read",
+        "prive": "none",
+    }
+    assert ex.counts["SQL_LOAD_SCHEMAS"] == 1
+    assert "HAS_SCHEMA_PRIVILEGE" in catalog.SQL_LOAD_SCHEMAS
+    assert "CREATE" in catalog.SQL_LOAD_SCHEMAS and "USAGE" in catalog.SQL_LOAD_SCHEMAS
+
+
 async def test_EXG_L2_01_schemas_masque_les_schemas_systeme_par_defaut():
     cat, _ = make_catalog()
-    assert await cat.schemas("c") == {"schemas": [{"name": "public"}, {"name": "ventes"}]}
+    assert await cat.schemas("c") == {
+        "schemas": [
+            {"name": "public", "access": "read"},
+            {"name": "ventes", "access": "read"},
+        ]
+    }
     names = [s["name"] for s in (await cat.schemas("c", include_system=True))["schemas"]]
     assert "v_catalog" in names
 
@@ -502,7 +529,10 @@ async def get(jp_fetch, *parts, **params):
 
 async def test_api_schemas_objects_search(jp_fetch, api):
     assert await get(jp_fetch, "schemas", connection="c") == {
-        "schemas": [{"name": "public"}, {"name": "ventes"}]
+        "schemas": [
+            {"name": "public", "access": "read"},
+            {"name": "ventes", "access": "read"},
+        ]
     }
     page = await get(jp_fetch, "schemas", "public", "objects", connection="c", limit="1")
     assert page["hasMore"] is True and len(page["items"]) == 1 and page["limit"] == 1

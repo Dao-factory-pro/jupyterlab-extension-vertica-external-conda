@@ -4,7 +4,12 @@ import * as React from 'react';
 
 import { IAuthInfo, IExplorerApi, toApiError } from '../api';
 import { labels } from '../labels';
-import { sansTicketKerberos } from './ticket';
+import {
+  sansTicketKerberos,
+  ticketText,
+  ticketTone,
+  ticketViewOfInfo
+} from './ticket';
 
 /** Memoire du login seulement (jamais le mot de passe). */
 interface ILoginStore {
@@ -74,6 +79,8 @@ function AuthForm(props: {
   const ok = login.trim() !== '' && password !== '' && !busy;
   /** Pas de ticket Kerberos : « Se connecter » est mis en avant (EXG-L14-11). */
   const noTicket = sansTicketKerberos(info);
+  /** Etat du ticket, avec le message de renouvellement impossible (lot 22). */
+  const ticket = ticketViewOfInfo(info);
   const submit = async (): Promise<void> => {
     if (!ok) {
       return;
@@ -112,6 +119,14 @@ function AuthForm(props: {
     >
       <div className="jp-VerticaExplorer-authConn">{options.connection}</div>
       {info && <div role="status">{methodLabel(info)}</div>}
+      {ticket && (
+        <div
+          className={`jp-VerticaExplorer-ticket jp-VerticaExplorer-ticket-${ticketTone(ticket)}`}
+          role="status"
+        >
+          {ticketText(ticket)}
+        </div>
+      )}
       {info && !info.encrypted && (
         <div className="jp-VerticaExplorer-error" role="alert">
           {labels.authUnencrypted}

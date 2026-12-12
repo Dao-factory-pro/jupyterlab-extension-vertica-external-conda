@@ -67,6 +67,13 @@ const FR = {
   authUnencrypted:
     'Attention : la connexion n’est pas chiffrée, le mot de passe circulerait en clair sur le réseau.',
   authNoSecretKept: 'Le mot de passe n’est jamais conservé.',
+  // Etat du ticket Kerberos : libellés communs aux extensions (docs/kerberos-commun.md, lot 22).
+  ticketOk: 'Ticket Kerberos valide',
+  ticketExpiring: 'Ticket Kerberos : expire dans {n} min',
+  ticketAbsent: 'Aucun ticket Kerberos valide',
+  ticketRenewalFailed:
+    'Ticket Kerberos non renouvelable : connectez-vous à nouveau',
+  ticketSignIn: 'Se connecter',
   retry: 'Réessayer',
   errorDetails: 'Détails techniques',
   loadMore: 'Charger plus',
@@ -243,6 +250,9 @@ const FR = {
   scopeLabel: 'Filtrer sur',
   filterAllSchemas: 'Tous les schémas',
   filterPinnedSchemas: 'Schémas épinglés',
+  filterWritableSchemas: 'Schémas en écriture',
+  schemaReadOnly: 'Lecture seule : aucun droit de création dans ce schéma',
+  schemaNoAccess: 'Aucun accès à ce schéma',
   filterPerimeterLabel: 'Schémas parcourus par le filtre',
   filterPerimeterHint:
     'Clic droit sur un schéma de l’arbre, puis « Épingler ce schéma »',
@@ -501,6 +511,11 @@ const EN: Record<LabelKey, string> = {
   authUnencrypted:
     'Warning: the connection is not encrypted, the password would travel in clear text on the network.',
   authNoSecretKept: 'The password is never kept.',
+  ticketOk: 'Kerberos ticket valid',
+  ticketExpiring: 'Kerberos ticket: expires in {n} min',
+  ticketAbsent: 'No valid Kerberos ticket',
+  ticketRenewalFailed: 'Kerberos ticket cannot be renewed: sign in again',
+  ticketSignIn: 'Sign in',
   retry: 'Retry',
   errorDetails: 'Technical details',
   loadMore: 'Load more',
@@ -675,6 +690,9 @@ const EN: Record<LabelKey, string> = {
   scopeLabel: 'Filter on',
   filterAllSchemas: 'All schemas',
   filterPinnedSchemas: 'Pinned schemas',
+  filterWritableSchemas: 'Writable schemas',
+  schemaReadOnly: 'Read-only: no create privilege on this schema',
+  schemaNoAccess: 'No access to this schema',
   filterPerimeterLabel: 'Schemas searched by the filter',
   filterPerimeterHint:
     'Right-click a schema in the tree, then “Pin this schema”',

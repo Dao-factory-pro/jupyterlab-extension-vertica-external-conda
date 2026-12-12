@@ -5,13 +5,18 @@ import {
   IColumn,
   IColumnSearchItem,
   IExplorerApi,
+  IKerberosTicket,
   IObjectItem,
   ISearchItem,
   ObjectKind,
+  SchemaAccess,
   toApiError
 } from '../api';
 import { labels } from '../labels';
 import { bumpCatalogGeneration } from '../catalog-generation';
+
+/** Intervalle de relecture de l'état du ticket Kerberos (lot 22). */
+const TICKET_POLL_MS = 60_000;
 
 export type NodeType =
   'schema' | 'group' | 'table' | 'view' | 'column' | 'more';
@@ -42,6 +47,8 @@ export interface ITreeNode {
   hasMore: boolean;
   /** Schema ou objet charge et vide (etat « vide »). */
   empty: boolean;
+  /** Schema : droit de l'utilisateur (E-06), absent si inconnu. */
+  access?: SchemaAccess;
 }
 
 export interface IVisibleNode {
@@ -52,7 +59,7 @@ export interface IVisibleNode {
 }
 
 /** Perimetre du filtre : tous les schemas ou seulement les schemas epingles (EXG-L3-11). */
-export type Perimeter = 'all' | 'pinned';
+export type Perimeter = 'all' | 'pinned' | 'write';
 
 export interface ITreeOptions {
   api: IExplorerApi;
@@ -171,6 +178,9 @@ export class TreeModel extends Observable {
     error: IApiError | null;
   } = { open: false, loading: false, status: null, error: null };
   private _statusTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Ticket Kerberos de la connexion (lot 22) ; `null` tant qu'on ne sait rien ou sans objet. */
+  ticket: IKerberosTicket | null = null;
+  private _ticketTimer: ReturnType<typeof setTimeout> | null = null;
   scopeKind: ScopeKind = 'all';
   /** Schemas dont l'actualisation (clic droit) est en cours. */
   refreshingSchemas = new Set<string>();
@@ -295,6 +305,8 @@ export class TreeModel extends Observable {
       error: null
     };
     this.clearSearch();
+    this._stopTicketPolling();
+    this.ticket = null;
     if (!name) {
       this._emit();
       return;
@@ -308,6 +320,59 @@ export class TreeModel extends Observable {
     this.pinned = [...(pins[name] ?? [])];
     await this._loadRoot();
     void this.loadCatalogStatus();
+    void this.loadTicket();
+  }
+
+  // ------------------------------------------------------------------ ticket Kerberos (lot 22)
+  /**
+   * Etat du ticket Kerberos de la connexion, relu toutes les minutes tant que Kerberos est
+   * utilisable : le serveur renouvelle (`kinit -R`) un ticket proche de son terme.
+   */
+  async loadTicket(): Promise<void> {
+    const connection = this.connection;
+    const epoch = this._epoch;
+    this._stopTicketPolling();
+    if (!connection) {
+      return;
+    }
+    let again = true;
+    try {
+      const ticket = await this._options.api.getKerberosTicket(connection);
+      if (!this._current(epoch)) {
+        return;
+      }
+      this.ticket = ticket;
+      again = ticket.available; // sans Kerberos sur le serveur, rien ne changera sans redémarrage
+    } catch {
+      if (!this._current(epoch)) {
+        return;
+      }
+      this.ticket = null; // l'état est informatif : on réessaie à la minute suivante
+    }
+    this._emit();
+    if (again) {
+      this._ticketTimer = setTimeout(
+        () => void this.loadTicket(),
+        TICKET_POLL_MS
+      );
+    }
+  }
+
+  private _stopTicketPolling(): void {
+    if (this._ticketTimer) {
+      clearTimeout(this._ticketTimer);
+      this._ticketTimer = null;
+    }
+  }
+
+  /** « Se connecter » depuis l'état du ticket : boîte d'authentification, puis état relu. */
+  async signIn(): Promise<void> {
+    if (!this.connection || !this._options.authenticate) {
+      return;
+    }
+    if (await this._options.authenticate(this.connection)) {
+      await this.loadTicket();
+    }
   }
 
   // ------------------------------------------------------------------ état du catalogue (P-12)
@@ -444,17 +509,23 @@ export class TreeModel extends Observable {
       const ids: string[] = [];
       const kept = new Map(this.nodes);
       this.nodes.clear();
-      for (const schema of schemas) {
+      for (const { name: schema, access } of schemas) {
         const id = idSchema(schema);
         ids.push(id);
         const existing = kept.get(id);
         if (existing) {
           this._adoptSubtree(existing, kept);
+          existing.access = access;
         } else {
-          this.nodes.set(
+          const node = blank(
             id,
-            blank(id, 'schema', schema, { connection, schema }, null)
+            'schema',
+            schema,
+            { connection, schema },
+            null
           );
+          node.access = access;
+          this.nodes.set(id, node);
         }
       }
       this.rootChildren = ids;
@@ -466,10 +537,13 @@ export class TreeModel extends Observable {
       const gone = this.pinned.filter(n => !this.nodes.has(idSchema(n)));
       if (gone.length > 0) {
         this.pinned = this.pinned.filter(n => !gone.includes(n));
-        if (this.pinned.length === 0) {
+        if (this.pinned.length === 0 && this.perimeter === 'pinned') {
           this.perimeter = 'all';
         }
         this._savePins();
+      }
+      if (this.perimeter === 'write' && this.writableSchemas().length === 0) {
+        this.perimeter = 'all';
       }
     } catch (error) {
       if (!this._current(epoch)) {
@@ -826,6 +900,7 @@ export class TreeModel extends Observable {
     }
     if (await this._options.authenticate(this.connection)) {
       await this.retry(id);
+      void this.loadTicket();
     }
   }
 
@@ -953,7 +1028,7 @@ export class TreeModel extends Observable {
       return;
     }
     this.pinned = wanted;
-    if (wanted.length === 0) {
+    if (wanted.length === 0 && this.perimeter === 'pinned') {
       this.perimeter = 'all';
     }
     this._refilter();
@@ -973,7 +1048,7 @@ export class TreeModel extends Observable {
       : [...this.pinned, schema];
     this._savePins();
     // Plus aucun schema epingle : le perimetre « epingles » n'a plus de sens.
-    if (this.pinned.length === 0) {
+    if (this.pinned.length === 0 && this.perimeter === 'pinned') {
       this.perimeter = 'all';
     }
     this._refilter();
@@ -981,7 +1056,11 @@ export class TreeModel extends Observable {
 
   setPerimeter(perimeter: Perimeter): void {
     this.perimeter =
-      perimeter === 'pinned' && this.pinned.length > 0 ? 'pinned' : 'all';
+      perimeter === 'pinned' && this.pinned.length > 0
+        ? 'pinned'
+        : perimeter === 'write' && this.writableSchemas().length > 0
+          ? 'write'
+          : 'all';
     this._refilter();
   }
 
@@ -993,9 +1072,20 @@ export class TreeModel extends Observable {
       .map(n => n.label);
   }
 
-  /** Schemas du perimetre quand il est limite aux epingles, sinon null (EXG-L3-11). */
+  /** Schemas ou l'utilisateur peut ecrire (CREATE), dans l'ordre de la liste (E-06). */
+  writableSchemas(): string[] {
+    return this.rootChildren
+      .map(id => this.nodes.get(id))
+      .filter((n): n is ITreeNode => !!n && n.access === 'write')
+      .map(n => n.label);
+  }
+
+  /** Schemas du perimetre quand il est limite (epingles ou ecriture), sinon null (EXG-L3-11, E-06). */
   contextSchemas(): string[] | null {
-    return this.perimeter === 'pinned' ? this.pinnedSchemas() : null;
+    if (this.perimeter === 'pinned') {
+      return this.pinnedSchemas();
+    }
+    return this.perimeter === 'write' ? this.writableSchemas() : null;
   }
 
   private _refilter(): void {
@@ -1315,14 +1405,20 @@ export class TreeModel extends Observable {
         }
       }
     };
-    const pinned = this.pinnedSchemas().map(idSchema);
+    const roots =
+      this.perimeter === 'write'
+        ? this.writableSchemas().map(idSchema)
+        : this.rootChildren;
+    const pinned = this.pinnedSchemas()
+      .map(idSchema)
+      .filter(id => roots.includes(id));
     if (pinned.length === 0) {
-      walk(this.rootChildren, 1);
+      walk(roots, 1);
     } else {
       walk(pinned, 1, 'pinned');
-      if (this.perimeter === 'all') {
+      if (this.perimeter !== 'pinned') {
         walk(
-          this.rootChildren.filter(id => !pinned.includes(id)),
+          roots.filter(id => !pinned.includes(id)),
           1,
           'others'
         );
@@ -1478,6 +1574,7 @@ export class TreeModel extends Observable {
     if (this._searchTimer) {
       clearTimeout(this._searchTimer);
     }
+    this._stopTicketPolling();
     this._clearListeners();
     this._activated.clear();
     this._doubleClicked.clear();

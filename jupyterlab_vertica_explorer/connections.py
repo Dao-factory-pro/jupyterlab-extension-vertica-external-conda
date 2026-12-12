@@ -273,6 +273,12 @@ class ConnectionManager:
             ) from exc
         return session
 
+    def remembered_login(self, name: str) -> str | None:
+        """Login Kerberos retenu pour la connexion (jamais un secret), ou ``None``."""
+        with self._lock:
+            auth = self._auth.get(name)
+        return auth["login"] if auth else None
+
     def remember_auth(self, name: str, login: str, method: str) -> None:
         """Retient l'identite d'une connexion Kerberos (le ticket suffit a rouvrir une session)."""
         with self._lock:

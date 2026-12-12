@@ -171,7 +171,7 @@ dépasser) :
 | `KERBEROS_DEFAULT_REALM` | `default_realm` de `krb5.conf` | domaine ajouté au login |
 | `KRB5_CONFIG` | `/etc/krb5.conf` | chemin de `krb5.conf` |
 | `VEXP_AUTH_PROBE_TIMEOUT_SECONDS` | 5 | délai de la sonde d'authentification |
-| `VEXP_KINIT_TIMEOUT_SECONDS` | 15 | délai de `kinit` |
+| `KERBEROS_KINIT_TIMEOUT_SECONDS` | 15 | délai de `kinit` (nom commun avec l'extension SMB) ; l'ancien nom `VEXP_KINIT_TIMEOUT_SECONDS` est encore lu |
 
 ## Langue
 

@@ -3,6 +3,35 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.7.10 — 2026-12-12
+
+### Ajouté
+- **Droits sur les schémas** (EXG-L2-12, EXG-L3-17, D-115) : cadenas sur les schémas en lecture seule ou sans accès, et périmètre
+  « Schémas en écriture » dans le filtre. Les droits (`HAS_SCHEMA_PRIVILEGE`) sont lus dans la requête de chargement des schémas :
+  aucune requête de catalogue de plus.
+
+## 0.7.9 — 2026-12-12
+
+### Modifié (lot 23, D-114)
+
+- Description des préférences en français et en anglais.
+
+### Ajouté
+- **État du ticket Kerberos** (lot 22, D-113) : une ligne sous la connexion dit si le ticket est valide, expire bientôt, est absent ou
+  n'est pas renouvelable, avec « Se connecter » ; la boîte d'authentification affiche le même état. Route `kerberos-ticket`.
+- **Renouvellement automatique** du ticket du login (`kinit -R`, sous 20 % de sa durée de vie, sans mot de passe).
+- **Causes d'échec détaillées** : compte verrouillé ou expiré, délai dépassé, `kinit` introuvable, KDC injoignable, horloge décalée,
+  login inconnu ; le message d'échec dit la raison de chaque méthode, en français et en anglais.
+- Document `docs/kerberos-commun.md`, partagé avec l'extension SMB.
+
+### Modifié
+- Variable `KERBEROS_KINIT_TIMEOUT_SECONDS` pour le délai de `kinit` (l'ancien nom `VEXP_KINIT_TIMEOUT_SECONDS` reste lu).
+- Un **compte verrouillé** arrête l'authentification, comme un mot de passe refusé (pas d'essai LDAP avec le même mot de passe).
+- `auth-info` : raison `no_library` à la place de `no_module`.
+
+### Corrigé
+- Un login commençant par « - » était lu par `kinit` comme une option : il est refusé avant la sonde et `kinit`.
+
 ## 0.7.8 — 2026-12-11
 
 ### Corrigé

@@ -2,7 +2,7 @@
 # Décision D-95 : une seule source de métadonnées (pyproject.toml, package.json), deux emballages.
 # La version doit rester égale à package.json (tests/test_double_build.py).
 {% set name = "jupyterlab_vertica_explorer" %}
-{% set version = "0.7.8" %}
+{% set version = "0.7.10" %}
 
 package:
   name: {{ name }}

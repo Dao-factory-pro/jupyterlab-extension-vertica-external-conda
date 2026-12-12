@@ -11,6 +11,8 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 
+from .causes import MESSAGES_EN, MESSAGES_FR, translate_reasons
+
 LANGUAGE_HEADER = "X-Vexp-Language"
 
 _Template = str | Callable[[re.Match[str]], str]
@@ -18,14 +20,15 @@ _Template = str | Callable[[re.Match[str]], str]
 # (motif du message francais, gabarit anglais avec \1, \2... pour les valeurs extraites)
 _RAW_RULES: list[tuple[str, _Template]] = [
     (r"^Login et mot de passe requis\.$", "Login and password required."),
-    (r"^Mot de passe refusé\.$", "Password refused."),
     (
         r"^Cette connexion utilise OAuth : pas d'authentification par mot de passe\.$",
         "This connection uses OAuth: password authentication is not offered.",
     ),
     (
-        r"^Aucune méthode d'authentification n'a abouti : (.*)\.$",
-        r"No authentication method succeeded: \1.",
+        r"^Aucune méthode d'authentification n'a abouti\.(?: (.*))?$",
+        lambda m: (
+            f"No authentication method succeeded. {translate_reasons(m.group(1) or '')}".strip()
+        ),
     ),
     (
         r"^(Schéma|Objet) introuvable : (.*)$",
@@ -175,6 +178,9 @@ _RAW_RULES: list[tuple[str, _Template]] = [
     (r"^(\d+) ligne\(s\) affectée\(s\)\.$", r"\1 row(s) affected."),
     (r"^Instruction exécutée\.$", "Statement executed."),
 ]
+# Messages par cause (D-113) : une regle par cle commune de ``causes.py``.
+_RAW_RULES += [(f"^{re.escape(MESSAGES_FR[key])}$", MESSAGES_EN[key]) for key in MESSAGES_FR]
+
 _RULES = [(re.compile(p, re.S), t) for p, t in _RAW_RULES]
 
 

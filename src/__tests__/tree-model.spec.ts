@@ -6,7 +6,9 @@ import {
   IObjectInfo,
   IObjectItem,
   IObjectsPage,
-  ISearchItem
+  ISchemaInfo,
+  ISearchItem,
+  SchemaAccess
 } from '../api';
 import { TreeModel } from '../tree/model';
 
@@ -15,6 +17,8 @@ class FakeApi implements IExplorerApi {
   calls: string[] = [];
   connections = ['prod', 'dev'];
   schemas = ['public', 'ventes'];
+  /** Droits par schema (E-06) ; absent = inconnu. */
+  access: Record<string, SchemaAccess> = {};
   objects: Record<string, IObjectItem[]> = {
     public: [
       { name: 'clients', kind: 'table', comment: null },
@@ -48,10 +52,10 @@ class FakeApi implements IExplorerApi {
     this.calls.push('connections');
     return this.connections;
   }
-  async listSchemas(c: string, includeSystem: boolean): Promise<string[]> {
+  async listSchemas(c: string, includeSystem: boolean): Promise<ISchemaInfo[]> {
     this.calls.push(`schemas:${c}:${includeSystem}`);
     await this.tick();
-    return this.schemas;
+    return this.schemas.map(name => ({ name, access: this.access[name] }));
   }
   async listObjects(
     c: string,
@@ -120,6 +124,22 @@ class FakeApi implements IExplorerApi {
   }
   async getAuthInfo(): Promise<any> {
     return null;
+  }
+  ticketCalls = 0;
+  ticket: any = {
+    available: false,
+    reason: 'no_config',
+    state: null,
+    principal: null,
+    expiresInS: null,
+    renewalFailed: false
+  };
+  async getKerberosTicket(): Promise<any> {
+    this.ticketCalls++;
+    if (this.ticket instanceof Error) {
+      throw this.ticket;
+    }
+    return this.ticket;
   }
   async authenticate(): Promise<{ method: string }> {
     return { method: 'password' };
@@ -642,6 +662,34 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
     expect(labelsOf(model)).toEqual(['public']);
   });
 
+  it('CA-L3-25 : le droit de chaque schéma est gardé et le périmètre « écriture » ne liste que les schémas modifiables (E-06)', async () => {
+    const { api, model } = make(undefined, { searchDelayMs: 1e9 });
+    api.schemas = ['public', 'ventes', 'archives'];
+    api.access = { public: 'read', ventes: 'write', archives: 'none' };
+    await model.setConnection('prod');
+    const access = (label: string) =>
+      model.visibleNodes().find(v => v.node.label === label)?.node.access;
+    expect(access('public')).toBe('read');
+    expect(access('ventes')).toBe('write');
+    expect(access('archives')).toBe('none');
+    expect(model.writableSchemas()).toEqual(['ventes']);
+    model.setPerimeter('write');
+    expect(model.perimeter).toBe('write');
+    expect(level1(model)).toEqual(['ventes']);
+    expect(model.contextSchemas()).toEqual(['ventes']); // la recherche serveur est limitée à ces schémas
+    model.togglePin('ventes'); // une épingle n'annule pas le périmètre
+    expect(model.perimeter).toBe('write');
+    model.togglePin('ventes');
+    model.setPerimeter('all');
+    expect(level1(model)).toEqual(['public', 'ventes', 'archives']);
+  });
+  it('CA-L3-25 : sans schéma modifiable (droits inconnus), le périmètre « écriture » est refusé', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    expect(model.writableSchemas()).toEqual([]);
+    model.setPerimeter('write');
+    expect(model.perimeter).toBe('all');
+  });
   it('CA-L3-24 : un schéma épinglé déplié garde sa section jusque dans ses enfants (R-01)', async () => {
     const { model } = make(undefined, { searchDelayMs: 1e9 });
     await model.setConnection('prod');
@@ -934,5 +982,110 @@ describe('CA-L21-07 icône d’actualisation d’un schéma', () => {
     await model.refreshSchema('public');
     expect(model.refreshingSchemas.size).toBe(0);
     expect(model.catalogStatusError).not.toBeNull();
+  });
+});
+
+describe('CA-L22-08 : état du ticket Kerberos sous la connexion', () => {
+  const ticketOk = {
+    available: true,
+    reason: null,
+    state: 'ok',
+    principal: 'alice@EXEMPLE.TEST',
+    expiresInS: 36000,
+    renewalFailed: false
+  };
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('CA-L22-08 : l’état est lu au choix de la connexion puis chaque minute', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    api.ticket = ticketOk;
+    const { model } = make(api);
+    await model.setConnection('prod');
+    expect(api.ticketCalls).toBe(1);
+    expect(model.ticket?.state).toBe('ok');
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(api.ticketCalls).toBe(2);
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(api.ticketCalls).toBe(3);
+    model.dispose();
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(api.ticketCalls).toBe(3); // la fermeture du panneau arrête la relecture
+  });
+
+  it('CA-L22-08 : sans Kerberos sur le serveur, rien n’est relu', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    const { model } = make(api);
+    await model.setConnection('prod');
+    expect(api.ticketCalls).toBe(1);
+    await jest.advanceTimersByTimeAsync(300_000);
+    expect(api.ticketCalls).toBe(1);
+    model.dispose();
+  });
+
+  it('CA-L22-08 : changer de connexion relance la lecture et efface l’ancien état', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    api.ticket = ticketOk;
+    const { model } = make(api);
+    await model.setConnection('prod');
+    api.ticket = { ...ticketOk, state: 'absent', expiresInS: 0 };
+    await model.setConnection('dev');
+    expect(api.ticketCalls).toBe(2);
+    expect(model.ticket?.state).toBe('absent');
+    await model.setConnection('');
+    expect(model.ticket).toBeNull();
+    await jest.advanceTimersByTimeAsync(120_000);
+    expect(api.ticketCalls).toBe(2);
+    model.dispose();
+  });
+
+  it('CA-L22-08 : une erreur de lecture n’affiche rien et la lecture reprend', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    api.ticket = new Error('réseau coupé');
+    const { model } = make(api);
+    await model.setConnection('prod');
+    expect(model.ticket).toBeNull();
+    api.ticket = ticketOk;
+    await jest.advanceTimersByTimeAsync(60_000);
+    expect(model.ticket?.state).toBe('ok');
+    model.dispose();
+  });
+
+  it('CA-L22-08 : « Se connecter » ouvre la boîte puis relit l’état', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    api.ticket = { ...ticketOk, state: 'absent', expiresInS: null };
+    const asked: string[] = [];
+    const { model } = make(api, {
+      authenticate: async (c: string) => {
+        asked.push(c);
+        api.ticket = ticketOk;
+        return true;
+      }
+    });
+    await model.setConnection('prod');
+    expect(model.ticket?.state).toBe('absent');
+    await model.signIn();
+    expect(asked).toEqual(['prod']);
+    expect(model.ticket?.state).toBe('ok');
+    model.dispose();
+  });
+
+  it('CA-L22-08 : « Se connecter » annulé ne relit rien', async () => {
+    jest.useFakeTimers();
+    const api = new FakeApi();
+    api.ticket = { ...ticketOk, state: 'absent', expiresInS: null };
+    const { model } = make(api, { authenticate: async () => false });
+    await model.setConnection('prod');
+    const before = api.ticketCalls;
+    await model.signIn();
+    expect(api.ticketCalls).toBe(before);
+    model.dispose();
   });
 });

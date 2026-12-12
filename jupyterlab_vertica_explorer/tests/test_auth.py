@@ -143,7 +143,7 @@ def test_CA_L14_03_krb5_conf_absent_ou_module_manquant(tmp_path, monkeypatch):
     assert auth.kerberos_unavailable_reason(absent) == "no_config"
     env = krb_env(tmp_path)
     monkeypatch.setattr(auth, "kerberos_module_available", lambda: False)
-    assert auth.kerberos_unavailable_reason(env) == "no_module"
+    assert auth.kerberos_unavailable_reason(env) == "no_library"
     monkeypatch.setattr(auth, "kerberos_module_available", lambda: True)
     assert auth.kerberos_unavailable_reason(env) is None
 
@@ -192,12 +192,15 @@ def test_CA_L14_04_kinit_recoit_le_mot_de_passe_par_l_entree_standard_seulement(
     [
         (
             "kinit: Preauthentication failed while getting initial credentials",
-            KinitFailure.REFUSED,
+            KinitFailure.PASSWORD_REFUSED,
         ),
-        ("kinit: Password incorrect while getting initial credentials", KinitFailure.REFUSED),
-        ("kinit: Cannot contact any KDC for realm 'EXEMPLE.FR'", KinitFailure.KDC),
-        ("kinit: Clock skew too great while getting initial credentials", KinitFailure.CLOCK),
-        ("kinit: Client 'x@Y' not found in Kerberos database", KinitFailure.PRINCIPAL),
+        (
+            "kinit: Password incorrect while getting initial credentials",
+            KinitFailure.PASSWORD_REFUSED,
+        ),
+        ("kinit: Cannot contact any KDC for realm 'EXEMPLE.FR'", KinitFailure.KDC_UNREACHABLE),
+        ("kinit: Clock skew too great while getting initial credentials", KinitFailure.CLOCK_SKEW),
+        ("kinit: Client 'x@Y' not found in Kerberos database", KinitFailure.UNKNOWN_PRINCIPAL),
         ("kinit: autre chose", KinitFailure.OTHER),
     ],
 )
@@ -213,7 +216,7 @@ def test_CA_L14_04_kinit_absent_ou_trop_lent():
     def slow(*a, **k):
         raise subprocess.TimeoutExpired("kinit", 1)
 
-    assert auth.run_kinit("a@B", MDP, missing) is KinitFailure.MISSING
+    assert auth.run_kinit("a@B", MDP, missing) is KinitFailure.KINIT_MISSING
     assert auth.run_kinit("a@B", MDP, slow) is KinitFailure.TIMEOUT
 
 
@@ -294,7 +297,7 @@ def test_CA_L14_05_kerberos_et_ldap_sans_issue_donnent_methode_indisponible(tmp_
     with pytest.raises(ExplorerError) as exc:
         a.authenticate(CONN_INFO, "alice", MDP)
     assert exc.value.code == "AUTH_UNAVAILABLE"
-    assert "kerberos:kdc" in exc.value.detail
+    assert "kerberos:kdc_unreachable" in exc.value.detail
 
 
 def test_CA_L14_05_ldap_refuse_arrete(tmp_path, monkeypatch):
@@ -336,7 +339,7 @@ def test_CA_L14_11_module_absent_desactive_kerberos_sans_erreur(tmp_path, monkey
     assert calls[0]["password"] == MDP
     info = a.info(CONN_INFO, "alice")
     assert info["kerberos"]["available"] is False
-    assert info["kerberos"]["reason"] == "no_module"
+    assert info["kerberos"]["reason"] == "no_library"
 
 
 # -- CA-L14-06 : aucun secret ---------------------------------------------------------------------
@@ -365,10 +368,19 @@ def test_CA_L14_06_info_ne_contient_aucun_secret(tmp_path, monkeypatch):
         tmp_path, monkeypatch, ProbeResult.KERBEROS, runner, kerberos_user_name="alice"
     )
     info = a.info({**CONN_INFO, "password": MDP, "tlsmode": "require"}, "alice")
+    expires = info["kerberos"].pop("expiresInS")
+    assert 3000 < expires <= 3600
     assert info == {
         "login": "alice",
         "method": "kerberos",
-        "kerberos": {"available": True, "reason": None, "realm": "EXEMPLE.FR", "ticket": True},
+        "kerberos": {
+            "available": True,
+            "reason": None,
+            "realm": "EXEMPLE.FR",
+            "ticket": True,
+            "state": "ok",
+            "renewalFailed": False,
+        },
         "encrypted": True,
     }
     assert MDP not in json.dumps(info)

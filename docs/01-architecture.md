@@ -65,6 +65,7 @@ La connexion est désignée par son nom (`connection`).
 | POST | `/connections/{name}/test` | 1 | Teste la connexion (version, base, utilisateur) |
 | POST | `/connections/{name}/close` | 1 | Ferme la session (reconnexion au prochain appel) |
 | GET | `/connections/{name}/auth-info?login=` | 14 | État d'authentification : login proposé, méthode exigée (sonde), Kerberos disponible, chiffrement ; **sans secret** |
+| GET | `/connections/{name}/kerberos-ticket?login=` | 22 | État du ticket Kerberos (`state`, `expiresInS`, `renewalFailed`) ; renouvelle un ticket proche de son terme ; ni sonde ni connexion ; **sans secret** |
 | POST | `/connections/{name}/authenticate` | 14 | Corps : login, mot de passe, `write` (session d'écriture) ; ouvre la session ; ne renvoie que la méthode |
 | GET | `/connections/{name}/catalog[?size=true]` | cache, 16 | État du cache du catalogue (`absent`, `loading`, `objects`, `ready`, `error`, dates, effectifs) ; `size=true` ajoute `sizeBytes`, la taille estimée en octets |
 | POST | `/connections/{name}/catalog/refresh` | cache | Jette et relit tout le catalogue de la connexion |

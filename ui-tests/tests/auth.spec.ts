@@ -64,3 +64,74 @@ test.describe('CA-L14-07 : boite d’authentification', () => {
     expect(mock.authBodies).toHaveLength(0);
   });
 });
+
+test.describe('CA-L22-08 : état du ticket Kerberos', () => {
+  const ticket = {
+    available: true,
+    reason: null,
+    principal: 'alice@EXEMPLE.TEST'
+  } as const;
+
+  test('ticket valide : la ligne d’état s’affiche, sans bouton', async ({
+    page
+  }) => {
+    const mock = await mockApi(page);
+    mock.ticket = {
+      ...ticket,
+      state: 'ok',
+      expiresInS: 36000,
+      renewalFailed: false
+    };
+    await open(page);
+    await page.getByLabel('Connexion', { exact: true }).selectOption('prod');
+    const line = page.locator('.jp-VerticaExplorer-ticket');
+    await expect(line).toContainText('Ticket Kerberos valide');
+    await expect(line.getByRole('button')).toHaveCount(0);
+  });
+
+  test('aucun ticket : « Se connecter » ouvre la boîte d’authentification', async ({
+    page
+  }) => {
+    const mock = await mockApi(page);
+    mock.ticket = {
+      ...ticket,
+      state: 'absent',
+      expiresInS: null,
+      renewalFailed: false
+    };
+    await open(page);
+    await page.getByLabel('Connexion', { exact: true }).selectOption('prod');
+    const line = page.locator('.jp-VerticaExplorer-ticket');
+    await expect(line).toContainText('Aucun ticket Kerberos valide');
+    await line.getByRole('button', { name: 'Se connecter' }).click();
+    const dialog = page.locator('.jp-VerticaExplorer-authDialog');
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText('Aucun ticket Kerberos valide');
+  });
+
+  test('ticket non renouvelable : le message dit de se connecter à nouveau', async ({
+    page
+  }) => {
+    const mock = await mockApi(page);
+    mock.ticket = {
+      ...ticket,
+      state: 'expiring',
+      expiresInS: 600,
+      renewalFailed: true
+    };
+    await open(page);
+    await page.getByLabel('Connexion', { exact: true }).selectOption('prod');
+    await expect(page.locator('.jp-VerticaExplorer-ticket')).toContainText(
+      'non renouvelable'
+    );
+  });
+
+  test('sans Kerberos sur le serveur : aucune ligne d’état', async ({
+    page
+  }) => {
+    await mockApi(page);
+    await open(page);
+    await page.getByLabel('Connexion', { exact: true }).selectOption('prod');
+    await expect(page.locator('.jp-VerticaExplorer-ticket')).toHaveCount(0);
+  });
+});
