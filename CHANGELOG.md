@@ -3,6 +3,14 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.7.11 — 2026-12-12
+
+### Corrigé
+- **Droits sur les schémas** (D-116) : le chargement des schémas échouait sur Vertica 25.4 (« Function HAS_SCHEMA_PRIVILEGE
+  does not exist », erreur 3457). La fonction n'existe pas dans cette version ; les droits sont désormais lus dans
+  `v_catalog.grants` et les rôles dans `v_catalog.users.all_roles`, dans la même requête. Le propriétaire et le superutilisateur
+  ont tous les droits.
+
 ## 0.7.10 — 2026-12-12
 
 ### Ajouté

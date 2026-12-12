@@ -48,13 +48,36 @@ SQL_INFO_VIEW = (
 )
 
 # --- Chargement du cache (v_catalog uniquement) -----------------------------------------
-# Droits de l'utilisateur sur chaque schema (E-06, D-115), lus dans la meme requete :
+# Droits de l'utilisateur sur chaque schema (E-06, D-115, D-116), lus dans la meme requete :
 # USAGE = lecture, CREATE = ecriture. Aucune requete de catalogue supplementaire.
+# HAS_SCHEMA_PRIVILEGE n'existe pas dans Vertica 25.4 (erreur 3457 observee, D-116) : les
+# droits viennent de v_catalog.grants ; les roles de l'utilisateur viennent de
+# v_catalog.users.all_roles (HAS_ROLE est refuse sur une colonne). Proprietaire et
+# superutilisateur ont tous les droits. Pas de caractere % dans le SQL (pilote, parametres).
+_ROLES_DE_L_UTILISATEUR = (
+    "(SELECT ', ' || REPLACE(all_roles, '*', '') || ', ' "
+    "FROM v_catalog.users WHERE user_name = CURRENT_USER())"
+)
+
+
+def _acces_schema_sql(privilege: str) -> str:
+    """Expression booleenne : l'utilisateur courant a `privilege` (USAGE ou CREATE) sur `s`."""
+    return (
+        "(s.schema_owner = CURRENT_USER() "
+        "OR (SELECT is_super_user FROM v_catalog.users WHERE user_name = CURRENT_USER()) "
+        "OR EXISTS (SELECT 1 FROM v_catalog.grants g "
+        "WHERE g.object_type = 'SCHEMA' AND g.object_name = s.schema_name "
+        f"AND STRPOS(UPPER(g.privileges_description), '{privilege}') > 0 "
+        "AND (LOWER(g.grantee) = 'public' OR g.grantee = CURRENT_USER() "
+        f"OR STRPOS({_ROLES_DE_L_UTILISATEUR}, ', ' || g.grantee || ', ') > 0)))"
+    )
+
+
 SQL_LOAD_SCHEMAS = (
-    "SELECT schema_name, is_system_schema, "
-    "HAS_SCHEMA_PRIVILEGE(CURRENT_USER(), schema_name, 'USAGE') AS can_use, "
-    "HAS_SCHEMA_PRIVILEGE(CURRENT_USER(), schema_name, 'CREATE') AS can_create "
-    "FROM v_catalog.schemata"
+    "SELECT s.schema_name, s.is_system_schema, "
+    f"{_acces_schema_sql('USAGE')} AS can_use, "
+    f"{_acces_schema_sql('CREATE')} AS can_create "
+    "FROM v_catalog.schemata s"
 )
 SQL_LOAD_TABLES = "SELECT table_schema, table_name FROM v_catalog.tables"
 SQL_LOAD_VIEWS = "SELECT table_schema, table_name FROM v_catalog.views"

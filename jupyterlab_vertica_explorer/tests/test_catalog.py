@@ -186,8 +186,11 @@ async def test_CA_L2_20_droits_sur_les_schemas_dans_la_meme_requete():
         "prive": "none",
     }
     assert ex.counts["SQL_LOAD_SCHEMAS"] == 1
-    assert "HAS_SCHEMA_PRIVILEGE" in catalog.SQL_LOAD_SCHEMAS
+    # D-116 : pas de HAS_SCHEMA_PRIVILEGE dans Vertica 25.4 ; droits lus dans v_catalog.grants.
+    assert "HAS_SCHEMA_PRIVILEGE" not in catalog.SQL_LOAD_SCHEMAS
+    assert "v_catalog.grants" in catalog.SQL_LOAD_SCHEMAS
     assert "CREATE" in catalog.SQL_LOAD_SCHEMAS and "USAGE" in catalog.SQL_LOAD_SCHEMAS
+    assert "%" not in catalog.SQL_LOAD_SCHEMAS
 
 
 async def test_EXG_L2_01_schemas_masque_les_schemas_systeme_par_defaut():
