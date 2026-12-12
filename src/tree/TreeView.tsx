@@ -228,30 +228,21 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
               {node.type !== 'more' && icon && (
                 <icon.react tag="span" className="jp-VerticaExplorer-icon" />
               )}
+              {node.type === 'schema' && node.access === 'write' && (
+                <span
+                  className="jp-VerticaExplorer-accessMark"
+                  role="img"
+                  title={labels.schemaWritable}
+                  aria-label={labels.schemaWritable}
+                >
+                  ✎
+                </span>
+              )}
               <span className="jp-VerticaExplorer-label">
                 {node.type === 'more' && node.status === 'loading'
                   ? labels.loading
                   : node.label}
               </span>
-              {node.type === 'schema' &&
-                (node.access === 'read' || node.access === 'none') && (
-                  <span
-                    className={`jp-VerticaExplorer-accessMark jp-mod-${node.access}`}
-                    role="img"
-                    title={
-                      node.access === 'read'
-                        ? labels.schemaReadOnly
-                        : labels.schemaNoAccess
-                    }
-                    aria-label={
-                      node.access === 'read'
-                        ? labels.schemaReadOnly
-                        : labels.schemaNoAccess
-                    }
-                  >
-                    🔒
-                  </span>
-                )}
               {node.type === 'schema' && model.isPinned(node.label) && (
                 <span
                   className="jp-VerticaExplorer-pinMark"

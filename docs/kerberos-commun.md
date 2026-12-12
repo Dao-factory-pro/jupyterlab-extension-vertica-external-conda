@@ -87,7 +87,7 @@ Réponse de connexion (`POST`) : `{ ok, cause, principal }` pour SMB, erreur `{ 
 
 Un bouton de connexion accompagne l'état dès qu'il n'est pas `ok` (« Se connecter » / « Sign in », dans les deux extensions).
 
-SMB fait suivre « Aucun ticket Kerberos valide » d'une consigne pour lancer `kinit` dans un terminal ; le libellé commence par le texte commun.
+Dans les deux extensions, « Aucun ticket Kerberos valide » est suivi du seul bouton « Se connecter » : aucune consigne ne renvoie au terminal (lot 17 côté SMB, lot 24 côté Vertica).
 
 ## 6. Différences voulues
 

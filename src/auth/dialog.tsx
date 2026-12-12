@@ -4,12 +4,6 @@ import * as React from 'react';
 
 import { IAuthInfo, IExplorerApi, toApiError } from '../api';
 import { labels } from '../labels';
-import {
-  sansTicketKerberos,
-  ticketText,
-  ticketTone,
-  ticketViewOfInfo
-} from './ticket';
 
 /** Memoire du login seulement (jamais le mot de passe). */
 interface ILoginStore {
@@ -25,17 +19,10 @@ export interface IAuthDialogOptions {
   loginStore?: ILoginStore;
 }
 
-function methodLabel(info: IAuthInfo | null): string {
-  switch (info?.method) {
-    case 'kerberos':
-      return labels.authMethodKerberos;
-    case 'password':
-      return labels.authMethodLdap;
-    default:
-      return info ? labels.authMethodUnknown : '';
-  }
-}
-
+/**
+ * Boite de connexion, aussi simple que celle de l'extension NAS (lot 24, D-117) :
+ * login pre-rempli, mot de passe masque, « Se connecter » et « Annuler ».
+ */
 function AuthForm(props: {
   options: IAuthDialogOptions;
   done: (ok: boolean) => void;
@@ -77,10 +64,6 @@ function AuthForm(props: {
   }, []);
 
   const ok = login.trim() !== '' && password !== '' && !busy;
-  /** Pas de ticket Kerberos : « Se connecter » est mis en avant (EXG-L14-11). */
-  const noTicket = sansTicketKerberos(info);
-  /** Etat du ticket, avec le message de renouvellement impossible (lot 22). */
-  const ticket = ticketViewOfInfo(info);
   const submit = async (): Promise<void> => {
     if (!ok) {
       return;
@@ -107,26 +90,12 @@ function AuthForm(props: {
 
   return (
     <form
-      className={
-        noTicket
-          ? 'jp-VerticaExplorer-authForm jp-VerticaExplorer-authEmphasis'
-          : 'jp-VerticaExplorer-authForm'
-      }
+      className="jp-VerticaExplorer-authForm"
       onSubmit={e => {
         e.preventDefault();
         void submit();
       }}
     >
-      <div className="jp-VerticaExplorer-authConn">{options.connection}</div>
-      {info && <div role="status">{methodLabel(info)}</div>}
-      {ticket && (
-        <div
-          className={`jp-VerticaExplorer-ticket jp-VerticaExplorer-ticket-${ticketTone(ticket)}`}
-          role="status"
-        >
-          {ticketText(ticket)}
-        </div>
-      )}
       {info && !info.encrypted && (
         <div className="jp-VerticaExplorer-error" role="alert">
           {labels.authUnencrypted}
@@ -152,25 +121,15 @@ function AuthForm(props: {
           onChange={e => setPassword(e.target.value)}
         />
       </label>
-      <div className="jp-VerticaExplorer-hint">{labels.authNoSecretKept}</div>
       {error && (
         <div className="jp-VerticaExplorer-error" role="alert">
           {error}
         </div>
       )}
-      {busy && (
-        <div role="status" aria-live="polite">
-          {labels.authBusy}
-        </div>
-      )}
       <span className="jp-VerticaExplorer-actions">
         <button
           type="button"
-          className={
-            noTicket
-              ? 'jp-mod-styled jp-VerticaExplorer-btn jp-VerticaExplorer-ghostBtn'
-              : 'jp-mod-styled jp-VerticaExplorer-btn'
-          }
+          className="jp-mod-styled jp-VerticaExplorer-btn"
           onClick={() => done(false)}
         >
           {labels.authCancel}

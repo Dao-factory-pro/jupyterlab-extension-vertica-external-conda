@@ -3,6 +3,17 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.7.12 — 2026-12-12
+
+### Modifié
+- **Droits sur les schémas** (D-118) : le cadenas des schémas en lecture seule est retiré ; un petit crayon gris est affiché devant
+  les schémas où l'on peut écrire.
+
+### Modifié (lot 24, D-117)
+
+- Boîte de connexion réduite à l'identifiant, au mot de passe et aux deux boutons ; la ligne du ticket, le mode d'authentification et la consigne sur le secret disparaissent.
+- « Se connecter » n'est plus mis en avant quand il n'y a pas de ticket.
+
 ## 0.7.11 — 2026-12-12
 
 ### Corrigé

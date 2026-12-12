@@ -805,13 +805,9 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 }
 
 .jp-VerticaExplorer-accessMark {
-  margin-left: 4px;
+  margin-right: 4px;
   font-size: var(--jp-ui-font-size0);
-  opacity: 0.6;
-}
-
-.jp-VerticaExplorer-accessMark.jp-mod-none {
-  opacity: 0.35;
+  color: var(--jp-ui-font-color2);
 }
 
 .jp-VerticaExplorer-pinMark {

@@ -19,3 +19,10 @@ def test_CA_L23_02_document_commun_decrit_l_interface():
     """CA-L23-02 : le document commun a sa section « Interface commune »."""
     texte = (RACINE / "docs" / "kerberos-commun.md").read_text(encoding="utf-8")
     assert "## 7. Interface commune" in texte
+
+
+def test_CA_L24_03_document_commun_sans_consigne_de_terminal():
+    """CA-L24-03 : sans ticket, le document commun ne demande pas d'ouvrir un terminal."""
+    texte = (RACINE / "docs" / "kerberos-commun.md").read_text(encoding="utf-8")
+    assert "dans un terminal" not in texte
+    assert "Se connecter" in texte

@@ -106,7 +106,11 @@ test.describe('CA-L22-08 : état du ticket Kerberos', () => {
     await line.getByRole('button', { name: 'Se connecter' }).click();
     const dialog = page.locator('.jp-VerticaExplorer-authDialog');
     await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText('Aucun ticket Kerberos valide');
+    // CA-L24-02 : boîte simple (lot 24) : login, mot de passe, deux boutons ; pas de ligne de ticket ni de consigne.
+    await expect(dialog.getByLabel('Identifiant')).toBeVisible();
+    await expect(dialog.getByLabel('Mot de passe')).toBeVisible();
+    await expect(dialog).not.toContainText('terminal');
+    await expect(dialog.locator('.jp-VerticaExplorer-ticket')).toHaveCount(0);
   });
 
   test('ticket non renouvelable : le message dit de se connecter à nouveau', async ({

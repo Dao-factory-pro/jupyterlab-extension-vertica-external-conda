@@ -411,14 +411,6 @@ button.jp-mod-styled.jp-VerticaExplorer-primaryBtn:hover:not(:disabled) {
   background: var(--jp-brand-color0);
 }
 
-/* Sans ticket Kerberos : « Se connecter » domine, « Annuler » reste discret (EXG-L14-11). */
-.jp-VerticaExplorer-authEmphasis
-  button.jp-mod-styled.jp-VerticaExplorer-primaryBtn {
-  min-width: 9em;
-  padding: 0.45em 1.1em;
-  font-size: var(--jp-ui-font-size1, 13px);
-}
-
 /* Menu « ⋯ » de l'en-tête (C3) */
 .jp-VerticaExplorer-moreMenu {
   position: relative;

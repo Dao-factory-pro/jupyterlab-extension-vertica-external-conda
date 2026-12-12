@@ -59,14 +59,8 @@ const FR = {
   authCredential: 'Mot de passe',
   authSubmit: 'Se connecter',
   authCancel: 'Annuler',
-  authBusy: 'Connexion en cours…',
-  authMethodKerberos: 'Méthode : Kerberos',
-  authMethodLdap: 'Méthode : mot de passe (LDAP)',
-  authMethodUnknown:
-    'Méthode non déterminée : Kerberos puis mot de passe seront essayés.',
   authUnencrypted:
     'Attention : la connexion n’est pas chiffrée, le mot de passe circulerait en clair sur le réseau.',
-  authNoSecretKept: 'Le mot de passe n’est jamais conservé.',
   // Etat du ticket Kerberos : libellés communs aux extensions (docs/kerberos-commun.md, lot 22).
   ticketOk: 'Ticket Kerberos valide',
   ticketExpiring: 'Ticket Kerberos : expire dans {n} min',
@@ -251,8 +245,7 @@ const FR = {
   filterAllSchemas: 'Tous les schémas',
   filterPinnedSchemas: 'Schémas épinglés',
   filterWritableSchemas: 'Schémas en écriture',
-  schemaReadOnly: 'Lecture seule : aucun droit de création dans ce schéma',
-  schemaNoAccess: 'Aucun accès à ce schéma',
+  schemaWritable: 'Écriture : droit de création dans ce schéma',
   filterPerimeterLabel: 'Schémas parcourus par le filtre',
   filterPerimeterHint:
     'Clic droit sur un schéma de l’arbre, puis « Épingler ce schéma »',
@@ -503,14 +496,8 @@ const EN: Record<LabelKey, string> = {
   authCredential: 'Password',
   authSubmit: 'Sign in',
   authCancel: 'Cancel',
-  authBusy: 'Connecting…',
-  authMethodKerberos: 'Method: Kerberos',
-  authMethodLdap: 'Method: password (LDAP)',
-  authMethodUnknown:
-    'Method not determined: Kerberos then password will be tried.',
   authUnencrypted:
     'Warning: the connection is not encrypted, the password would travel in clear text on the network.',
-  authNoSecretKept: 'The password is never kept.',
   ticketOk: 'Kerberos ticket valid',
   ticketExpiring: 'Kerberos ticket: expires in {n} min',
   ticketAbsent: 'No valid Kerberos ticket',
@@ -691,8 +678,7 @@ const EN: Record<LabelKey, string> = {
   filterAllSchemas: 'All schemas',
   filterPinnedSchemas: 'Pinned schemas',
   filterWritableSchemas: 'Writable schemas',
-  schemaReadOnly: 'Read-only: no create privilege on this schema',
-  schemaNoAccess: 'No access to this schema',
+  schemaWritable: 'Write: create privilege on this schema',
   filterPerimeterLabel: 'Schemas searched by the filter',
   filterPerimeterHint:
     'Right-click a schema in the tree, then “Pin this schema”',

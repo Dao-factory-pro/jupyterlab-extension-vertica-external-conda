@@ -106,6 +106,7 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 21 | Colonnes chargées par schéma, voyant, périmètre conservé | [lot 21](../specs/lot-21-colonnes-par-schema.md) | livré ; à valider (B44) |
 | 22 | Alignement de l'authentification Kerberos avec l'extension SMB | [lot 22](../specs/lot-22-alignement-kerberos.md) | livré ; à valider (B50) |
 | 23 | Alignement de l'interface avec l'extension SMB (préférences bilingues, nom court) | [lot 23](../specs/lot-23-alignement-interface.md) | livré ; à valider (B51) |
+| 24 | Boîte de connexion simple, sans consigne de terminal (D-115) | [lot 24](../specs/lot-24-boite-connexion.md) | livré ; à valider (B52) |
 
 « Validé » = joué sur un Vertica réel ou à l'écran par l'utilisateur. Le modèle d'une fiche : [modèle de lot](../specs/_modele-lot.md).
 
