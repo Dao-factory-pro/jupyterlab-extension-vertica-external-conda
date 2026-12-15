@@ -50,7 +50,7 @@ function helpContent(topic: HelpTopic): IHelpContent {
   return parseHelp(TOPICS[topic]().body);
 }
 
-/** Corps de l'aide : l'essentiel en tête, puis les sections repliées. */
+/** Corps de l'aide : l'essentiel en tête (5 à 6 lignes), puis « En savoir plus », replié (lot 30). */
 function HelpBody(props: { content: IHelpContent }): JSX.Element {
   const { content } = props;
   return (
@@ -67,7 +67,6 @@ function HelpBody(props: { content: IHelpContent }): JSX.Element {
         <details
           key={`${index}-${section.heading}`}
           className="jp-VerticaExplorer-helpSection"
-          open={index === 0}
         >
           {section.heading !== '' && <summary>{section.heading}</summary>}
           <ul>

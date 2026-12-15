@@ -3,6 +3,24 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.8.1 — 2026-12-15
+
+### Corrigé
+- **Journaux plus propres** (D-129, D-130) : les avis du serveur Vertica (ex. 3791, vue sur une table absente) ne sont plus émis comme avertissements par le pilote ; les erreurs applicatives, dont l'absence de ticket Kerberos au premier lancement, n'écrivent plus qu'une ligne sans trace.
+
+## 0.8.0 — 2026-12-15
+
+### Ajouté
+- **Charger un fichier local dans Vertica** (lot 31, D-126, D-127) : clic droit sur un schéma en écriture > « Charger un fichier… » ; CSV, TSV, TXT, PSV, compressés `gz`, `bz2` ou `zst` ou non (≤ 100 Mo, `VEXP_LOAD_MAX_BYTES`) ; aperçu, types proposés, SQL affiché et confirmation ; un seul `COPY … FROM STDIN` en flux, rejets bornés, annulable. Nouvelle dépendance : `zstandard`. Pas de Parquet (D-128, E-08).
+- **Glisser-déposer et raccourcis** (lot 26) : lignes de l'arbre déplaçables, double-clic (insérer ou copier), Alt + double-clic (aperçu), Ctrl/Cmd + Alt + double-clic (insérer dans l'éditeur SQL).
+- **Insertion VerticaPy** (lot 28) : « Insérer en VerticaPy » et « Insérer en %%sql » dans le menu contextuel.
+- **Auto-complétion** (lot 27) : tables trouvées par sous-chaîne, schémas utilisés en premier, sélecteur de périmètre des suggestions.
+
+### Modifié
+- **Arbre visuel** (lot 25) : crayon après le nom du schéma, pas de défilement horizontal, icône de colonne, ticket Kerberos valide réduit à un point, nombre de lignes d'une vue à la demande ; les schémas système sont toujours masqués.
+- **Plafonds et réglages** (lot 29) : plafonds serveur annoncés par `/health`, 100 000 lignes par défaut, 1000 lignes d'aperçu ; options BOM, `selectInsertTemplate` et `hideSystemSchemas` retirées ; choix de la langue dans le menu ⋯.
+- **Aides refondues** (lot 30) : cinq ou six lignes essentielles et une section « En savoir plus » repliée.
+
 ## 0.7.13 — 2026-12-12
 
 ### Ajouté

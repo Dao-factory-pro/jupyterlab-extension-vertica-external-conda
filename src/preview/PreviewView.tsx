@@ -13,7 +13,7 @@ function ObjectCard(props: { controller: PreviewController }): JSX.Element {
   const { controller } = props;
   const info = controller.info;
   const loading = controller.infoStatus !== 'done';
-  const item = (label: string, value: string, title?: string) => (
+  const item = (label: string, value: React.ReactNode, title?: string) => (
     <span className="jp-VerticaExplorer-infoItem" title={title}>
       <span className="jp-VerticaExplorer-infoLabel">{label}</span>
       <span className="jp-VerticaExplorer-infoValue">{value}</span>
@@ -46,9 +46,21 @@ function ObjectCard(props: { controller: PreviewController }): JSX.Element {
           {item(labels.infoCreated, formatCreated(info?.createdAt))}
           {item(
             labels.infoRows,
-            controller.estimateStatus === 'loading'
-              ? labels.infoEstimating
-              : formatRowCount(controller.estimatedRows)
+            controller.estimateStatus === 'loading' ? (
+              labels.infoEstimating
+            ) : info?.kind === 'view' &&
+              controller.estimateStatus === 'idle' ? (
+              <button
+                type="button"
+                className="jp-mod-styled jp-VerticaExplorer-btn"
+                title={labels.infoCountViewHint}
+                onClick={() => void controller.estimate(true)}
+              >
+                {labels.infoCount}
+              </button>
+            ) : (
+              formatRowCount(controller.estimatedRows)
+            )
           )}
         </>
       )}

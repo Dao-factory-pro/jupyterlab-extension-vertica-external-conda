@@ -26,7 +26,7 @@ Le backend expose schémas, tables, vues et colonnes, avec pagination et recherc
 
 ## Exigences
 
-- **EXG-L2-01** — `GET /schemas` renvoie les schémas visibles de l'utilisateur, triés ; les schémas système sont exclus si `hideSystemSchemas` est vrai.
+- **EXG-L2-01** — `GET /schemas` renvoie les schémas visibles de l'utilisateur, triés ; les schémas système sont exclus sauf si `includeSystem` est demandé (le client ne le demande plus depuis le lot 25, D-120).
 - **EXG-L2-12** — **Droits sur les schémas** (E-06, D-115) : chaque schéma de `GET /schemas` porte `access` : `write` (droit `CREATE`), `read` (`USAGE` seul) ou `none`, calculé **dans la requête de chargement des schémas existante** (aucune requête de catalogue supplémentaire) à partir de `v_catalog.grants` (`object_type = 'SCHEMA'`) et des rôles de `v_catalog.users.all_roles`. Le propriétaire du schéma et le superutilisateur ont tous les droits. `PUBLIC` compte. Les droits par table ne sont pas lus. **Correction (D-116)** : la première version appelait `HAS_SCHEMA_PRIVILEGE`, qui n'existe pas dans Vertica 25.4 (erreur 3457 « Function HAS_SCHEMA_PRIVILEGE(varchar, varchar, unknown) does not exist » observée sur le Vertica réel) ; `HAS_ROLE` est refusé sur une colonne (erreur 6809).
 - **EXG-L2-02** — `GET /schemas/{schema}/objects` renvoie les tables et vues du schéma avec `name`, `kind` (`table` ou `view`), `comment` éventuel ; filtres `kind` et `q` (sous-chaîne insensible à la casse) ; pagination `offset`/`limit` plafonnée à `pageSize`, avec `hasMore`.
 - **EXG-L2-03** — `GET /schemas/{schema}/objects/{name}/columns` renvoie, dans l'ordre de position, `name`, `type` (type Vertica lisible, avec longueur ou précision), `nullable`, `position`, pour une table comme pour une vue.
@@ -67,7 +67,7 @@ Les noms dans les chemins sont encodés en URL.
 
 ## Critères d'acceptation
 
-- **CA-L2-01** — Sur Vertica réel, `/schemas` contient le schéma de test et exclut `v_catalog` quand `hideSystemSchemas` est vrai, l'inclut sinon (EXG-L2-01).
+- **CA-L2-01** — Sur Vertica réel, `/schemas` contient le schéma de test et exclut `v_catalog` par défaut, l'inclut avec `includeSystem` (EXG-L2-01).
 - **CA-L2-02** — Les tables et vues du schéma de test sont listées avec le bon `kind` (EXG-L2-02).
 - **CA-L2-03** — Dans un schéma de plus de `pageSize` objets, trois appels successifs récupèrent tous les objets sans doublon ni oubli, `hasMore` valant vrai puis faux (EXG-L2-02).
 - **CA-L2-04** — Le filtre `q` retourne les objets dont le nom contient la sous-chaîne, sans tenir compte de la casse (EXG-L2-02).

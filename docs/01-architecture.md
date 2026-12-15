@@ -105,16 +105,14 @@ Codes communs : `CONNECTION_NOT_FOUND` (404), `AUTH_FAILED` (401, déclenche la 
 | Clé | Défaut | Usage |
 |---|---|---|
 | `defaultConnection` | vide | Connexion proposée au démarrage |
-| `hideSystemSchemas` | `true` | Masque `v_catalog`, `v_monitor`, `v_internal`, etc. |
 | `pageSize` | 200 | Taille d'une page de l'arbre |
-| `doubleClickAction` | `preview` | `preview` (aperçu d'une table ou vue), `insert` ou `copy` |
+| `doubleClickAction` | `insert` | `insert` ou `copy` (Alt + double-clic : aperçu ; Ctrl + Alt + double-clic : éditeur SQL, lot 26) |
 | `selectDefaultLimit` | 100 | `LIMIT` du `SELECT` généré |
-| `selectInsertTemplate` | `raw` | Gabarit d'insertion du `SELECT` (lot 5) |
-| `previewDefaultRows` | 100 | Lignes de l'aperçu |
+| `previewDefaultRows` | 1000 | Lignes de l'aperçu |
 | `language` | `auto` | Langue de l'interface : `auto`, `fr` ou `en` |
 | `sqlDefaultRows` | 1000 | Lignes affichées par l'éditeur SQL (lot 8) |
-| `sqlMaxRows` | 10000 | Plafond de lignes de l'éditeur SQL |
-| `previewMaxRows` | 1000 | Plafond absolu de l'aperçu |
+| `sqlMaxRows` | 100000 | Plafond de lignes de l'éditeur SQL |
+| `previewMaxRows` | 100000 | Plafond absolu de l'aperçu |
 | `queryTimeoutSeconds` | 1800 | Timeout des requêtes de données (aperçu, éditeur SQL) : 30 minutes |
 | `statsTimeoutSeconds` | 120 | Timeout global des statistiques |
 | `statsSampleRows` | 10000 | Taille d'échantillon des statistiques |

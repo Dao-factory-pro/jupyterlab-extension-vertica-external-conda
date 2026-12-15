@@ -10,12 +10,6 @@
       "description": "Nom de la connexion VerticaPy proposée au démarrage (vide : aucune).",
       "default": ""
     },
-    "hideSystemSchemas": {
-      "type": "boolean",
-      "title": "Masquer les schémas système",
-      "description": "Masque v_catalog, v_monitor, v_internal, etc.",
-      "default": true
-    },
     "pageSize": {
       "type": "integer",
       "title": "Taille de page de l'arbre",
@@ -25,12 +19,12 @@
     "doubleClickAction": {
       "type": "string",
       "title": "Action du double-clic",
+      "description": "Schéma, table, vue ou colonne : insère son nom (une table donne schéma.table). Alt + double-clic sur une table ouvre l'aperçu ; Ctrl + Alt + double-clic l'insère dans l'éditeur SQL.",
       "oneOf": [
-        { "const": "preview", "title": "Ouvrir l'aperçu (tables et vues)" },
         { "const": "insert", "title": "Insérer dans la cellule" },
         { "const": "copy", "title": "Copier dans le presse-papiers" }
       ],
-      "default": "preview"
+      "default": "insert"
     },
     "csvAsk": {
       "type": "string",
@@ -56,11 +50,6 @@
       "enum": ["keep", "remove", "space", "escape", "html", "url"],
       "default": "keep"
     },
-    "csvBom": {
-      "type": "boolean",
-      "title": "Export CSV : ajouter la marque UTF-8 (BOM)",
-      "default": false
-    },
     "pinnedSchemas": {
       "type": "object",
       "title": "Schémas épinglés",
@@ -77,24 +66,19 @@
       "minimum": 1,
       "default": 100
     },
-    "selectInsertTemplate": {
-      "type": "string",
-      "title": "Gabarit d'insertion du SELECT",
-      "description": "« raw » insère le SQL brut ; sinon un gabarit contenant {sql} (la suite \\n est lue comme un saut de ligne). Exemple : %%sql\\n{sql}",
-      "pattern": "^(raw|[\\s\\S]*\\{sql\\}[\\s\\S]*)$",
-      "default": "raw"
-    },
     "previewDefaultRows": {
       "type": "integer",
       "title": "Lignes de l'aperçu",
       "minimum": 1,
-      "default": 100
+      "description": "Lignes demandées à l'ouverture d'un aperçu (défaut : 1 000).",
+      "default": 1000
     },
     "previewMaxRows": {
       "type": "integer",
       "title": "Plafond de lignes de l'aperçu",
+      "description": "Plafond que vous vous fixez (défaut : 100 000). Le serveur applique aussi le sien (VEXP_PREVIEW_MAX_ROWS, défaut : 100 000) : le plus bas des deux s'applique et le panneau affiche la valeur réelle.",
       "minimum": 1,
-      "default": 1000
+      "default": 100000
     },
     "queryTimeoutSeconds": {
       "type": "integer",
@@ -122,9 +106,9 @@
     "sqlMaxRows": {
       "type": "integer",
       "title": "Plafond de lignes de l'éditeur SQL",
-      "description": "Le serveur applique aussi son propre plafond (VEXP_SQL_MAX_ROWS).",
+      "description": "Plafond que vous vous fixez (défaut : 100 000). Le serveur applique aussi le sien (VEXP_SQL_MAX_ROWS, défaut : 100 000) : le plus bas des deux s'applique.",
       "minimum": 1,
-      "default": 10000
+      "default": 100000
     },
     "statsTimeoutSeconds": {
       "type": "integer",
@@ -141,6 +125,7 @@
     "statsMaxSampleRows": {
       "type": "integer",
       "title": "Plafond de l'échantillon des statistiques",
+      "description": "Plafond que vous vous fixez (défaut : 10 000 000). Le serveur applique aussi le sien (VEXP_STATS_MAX_SAMPLE_ROWS, défaut : 10 000 000).",
       "minimum": 1,
       "default": 10000000
     }

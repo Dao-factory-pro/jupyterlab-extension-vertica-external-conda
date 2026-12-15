@@ -64,3 +64,20 @@ export function ticketTone(view: ITicketView): 'ok' | 'warn' | 'error' {
 export function ticketNeedsSignIn(view: ITicketView): boolean {
   return ticketTone(view) !== 'ok';
 }
+
+/** Texte au survol du point d'état : la durée de validité restante quand elle est connue (D-120). */
+export function ticketHover(view: ITicketView): string {
+  if (
+    ticketTone(view) !== 'ok' ||
+    view.expiresInS === null ||
+    view.expiresInS === undefined
+  ) {
+    return ticketText(view);
+  }
+  const minutes = Math.max(1, Math.floor(view.expiresInS / 60));
+  const d =
+    minutes >= 60
+      ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')} min`
+      : `${minutes} min`;
+  return labels.ticketValidFor.replace('{d}', d);
+}

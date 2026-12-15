@@ -102,12 +102,12 @@ export class PreviewController extends RunController {
   }
 
   /** Nombre de lignes de la table (SELECT COUNT(*), automatique, EXG-L6-11, D-93). */
-  async estimate(): Promise<void> {
+  async estimate(onDemand = false): Promise<void> {
     if (this.estimateStatus === 'loading') {
       return;
     }
-    // Une vue n'a pas de taille propre : rien à estimer.
-    if (this.info?.kind === 'view') {
+    // Une vue n'a pas de taille propre : compter l'exécute, donc seulement à la demande (D-120).
+    if (this.info?.kind === 'view' && !onDemand) {
       return;
     }
     const { connection, schema, object } = this._options.target;

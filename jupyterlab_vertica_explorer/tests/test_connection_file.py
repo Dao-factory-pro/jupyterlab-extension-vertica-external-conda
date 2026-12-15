@@ -228,3 +228,24 @@ def test_CA_L1_18_parite_avec_verticapy(fichier):
             assert d["user"] == "u-fictif" and d["password"] == "p-fictif"
     finally:
         del os.environ["VEXP_TEST_USER"], os.environ["VEXP_TEST_PASSWORD"]
+
+
+def test_avis_vertica_ne_polluent_pas_les_journaux(caplog):
+    """Un avis (ex. 3791) n'est plus emis par le pilote : ni warning, ni journal d'avertissement."""
+    import logging
+    import warnings
+    from types import SimpleNamespace
+
+    from vertica_python.vertica import messages
+    from vertica_python.vertica.connection import Connection
+
+    from jupyterlab_vertica_explorer.connection_file import quiet_notices
+
+    conn = SimpleNamespace(_logger=logging.getLogger("vertica_test_avis"))
+    quiet_notices(conn)
+    notice = messages.NoticeResponse(b"SWARNING\x00C3791\x00Mrelation does not exist\x00\x00")
+    with warnings.catch_warnings(record=True) as seen, caplog.at_level(logging.DEBUG):
+        warnings.simplefilter("always")
+        Connection.handle_asynchronous_message(conn, notice)  # type: ignore[arg-type]
+    assert seen == []
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]

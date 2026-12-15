@@ -31,6 +31,12 @@ export interface INodePath {
   column?: string;
 }
 
+/** Touches maintenues pendant un double-clic (Alt : aperçu ; Ctrl + Alt : éditeur SQL). */
+export interface IClickModifiers {
+  alt?: boolean;
+  ctrl?: boolean;
+}
+
 export interface ITreeNode {
   id: string;
   type: NodeType;
@@ -197,7 +203,16 @@ export class TreeModel extends Observable {
   /** Tables concernees par la recherche de colonnes depassent le seuil de depliage. */
   columnsOverflow = false;
   private _activated = new Set<(node: ITreeNode) => void>();
-  private _doubleClicked = new Set<(node: ITreeNode) => void>();
+  /** Choix de la langue (menu ⋯) : lit et écrit le réglage `language` (lot 29). */
+  languageControl: {
+    get(): string;
+    set(value: string): void;
+  } | null = null;
+  /** Texte déposé par un glisser-déposer depuis un nœud (fourni par le contrôleur d'actions, lot 26). */
+  dragText: ((nodeId: string) => string | null) | null = null;
+  private _doubleClicked = new Set<
+    (node: ITreeNode, mods: IClickModifiers) => void
+  >();
   private _sqlRequested = new Set<() => void>();
   private _refreshed = new Set<() => void>();
   private _epoch = 0;
@@ -220,7 +235,9 @@ export class TreeModel extends Observable {
   }
 
   /** Double-clic : ne deplie pas ; les actions du lot 4 s'y abonnent. */
-  onDoubleClick(listener: (node: ITreeNode) => void): () => void {
+  onDoubleClick(
+    listener: (node: ITreeNode, mods: IClickModifiers) => void
+  ): () => void {
     this._doubleClicked.add(listener);
     return () => this._doubleClicked.delete(listener);
   }
@@ -235,13 +252,13 @@ export class TreeModel extends Observable {
     this._sqlRequested.forEach(l => l());
   }
 
-  doubleClick(id: string): void {
+  doubleClick(id: string, mods: IClickModifiers = {}): void {
     const node = this.nodes.get(id);
     if (!node) {
       return;
     }
     this.select(id);
-    this._doubleClicked.forEach(l => l(node));
+    this._doubleClicked.forEach(l => l(node, mods));
   }
 
   updateOptions(

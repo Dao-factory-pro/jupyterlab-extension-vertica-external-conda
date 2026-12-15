@@ -77,14 +77,14 @@ def default_connector(name: str, auth: dict[str, str] | None = None) -> Any:
     import vertica_python
 
     from .auth import db_user
-    from .connection_file import read_dsn
+    from .connection_file import quiet_notices, read_dsn
 
     info = read_dsn(name)
     info.pop("password", None)
     info["user"] = db_user(auth["login"])
     info.setdefault("kerberos_service_name", "vertica")
     info.setdefault("kerberos_host_name", str(info.get("host", "")))
-    return vertica_python.connect(**info)
+    return quiet_notices(vertica_python.connect(**info))
 
 
 def map_connection_error(exc: BaseException) -> ExplorerError:
@@ -255,7 +255,8 @@ class ConnectionManager:
             conn = self._connector(name, auth) if auth else self._connector(name)
         except Exception as exc:
             err = map_connection_error(exc)
-            LOG.warning("Echec d'ouverture de %s : %s", name, err.code)
+            level = logging.INFO if err.code == "AUTH_FAILED" else logging.WARNING  # cas normal
+            LOG.log(level, "Echec d'ouverture de %s : %s", name, err.code)
             raise err from exc
         session = Session(name=key or name, conn=conn, last_used=self._clock())
         if not read_only:

@@ -18,15 +18,12 @@ export interface ICsvOptions {
   quoteAll: boolean;
   /** Traitement des retours a la ligne et caracteres de controle. */
   special: CsvSpecial;
-  /** Marque d'ordre des octets UTF-8 en tete du fichier (Excel). */
-  bom: boolean;
 }
 
 export const DEFAULT_CSV_OPTIONS: ICsvOptions = {
   delimiter: ',',
   quoteAll: false,
-  special: 'keep',
-  bom: false
+  special: 'keep'
 };
 
 /** Retours a la ligne, caracteres de controle (hors tabulation) et separateurs de ligne Unicode. */
@@ -130,7 +127,7 @@ function field(value: CsvCell, options: ICsvOptions): string {
   return needs ? `"${raw.replace(/"/g, '""')}"` : raw;
 }
 
-/** Fichier CSV complet : en-tete, lignes, `\n` final ; BOM UTF-8 en tete si demande. */
+/** Fichier CSV complet : en-tete, lignes, `\n` final ; toujours UTF-8 sans BOM (D-124). */
 export function buildCsv(
   header: string[],
   rows: CsvCell[][],
@@ -140,7 +137,7 @@ export function buildCsv(
   for (const row of rows) {
     lines.push(row.map(c => field(c, options)).join(options.delimiter));
   }
-  return (options.bom ? '\uFEFF' : '') + lines.join('\n') + '\n';
+  return lines.join('\n') + '\n';
 }
 
 /** Lecteur CSV (RFC 4180) servant de controle : relit le texte produit. */

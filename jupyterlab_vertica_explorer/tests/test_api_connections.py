@@ -94,3 +94,19 @@ def test_CA_L1_02_seul_connection_file_designe_le_fichier_de_connexions():
         assert not importe_verticapy.search(texte), chemin.name
         if chemin.name != "connection_file.py":
             assert not fichier.search(texte), chemin.name
+
+
+async def test_auth_failed_journal_sans_trace(jp_fetch, fake, caplog):
+    """Ticket Kerberos absent = cas normal : une ligne de journal, ni trace ni detail (D-130)."""
+    import logging
+
+    connector, _ = fake
+    connector.error = RuntimeError("Kerberos authGSSClientStep GSS error: No Kerberos credentials")
+    with caplog.at_level(logging.DEBUG), pytest.raises(HTTPClientError):
+        await jp_fetch(
+            "vertica-explorer", "api", "connections", "dev", "test", method="POST", body=""
+        )
+    ours = [r for r in caplog.records if r.name == "jupyterlab_vertica_explorer"]
+    assert not [r for r in ours if r.levelno >= logging.WARNING]
+    assert not [r for r in caplog.records if r.exc_info or r.name.startswith("tornado.app")]
+    assert not [r for r in caplog.records if "GSS" in r.getMessage()]

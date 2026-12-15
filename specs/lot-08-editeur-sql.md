@@ -71,7 +71,7 @@ Erreur `CONFIRMATION_REQUIRED` (409) : `{"code":"CONFIRMATION_REQUIRED","message
 
 `POST /sql/stats` : mêmes champs que `POST /stats`, `sql` remplaçant `schema`/`object`/`columns`.
 
-Réglages : `sqlDefaultRows` (1 000), `sqlMaxRows` (10 000, côté serveur `VEXP_SQL_MAX_ROWS`), `VEXP_SQL_ALLOW_WRITE` (défaut `1`).
+Réglages : `sqlDefaultRows` (1 000), `sqlMaxRows` (100 000 depuis le lot 29, côté serveur `VEXP_SQL_MAX_ROWS`), `VEXP_SQL_ALLOW_WRITE` (défaut `1`).
 
 ## Critères d'acceptation
 

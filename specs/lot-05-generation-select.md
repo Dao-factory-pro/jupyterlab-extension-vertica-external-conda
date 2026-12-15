@@ -30,7 +30,7 @@ colonnes et une limite, inséré dans sa cellule de notebook.
 - **EXG-L5-04** — Format : une colonne par ligne, indentée de 4 espaces, séparées par des virgules en fin de ligne ; `FROM schéma.objet` ; `LIMIT n`.
 - **EXG-L5-05** — La limite par défaut vaut `selectDefaultLimit` ; elle doit être un entier ≥ 1 ; « Sans limite » est une case à cocher explicite, désactivée par défaut, qui supprime la ligne `LIMIT`.
 - **EXG-L5-06** — La boîte de dialogue propose la liste des colonnes avec cases à cocher (toutes cochées par défaut), la limite, et les actions « Insérer » et « Copier ».
-- **EXG-L5-07** — L'insertion applique le gabarit `selectInsertTemplate` : `raw` (SQL brut), ou un gabarit utilisateur contenant `{sql}`. Dans le **dernier notebook utilisé** (règle de EXG-L4-03), le texte va dans une **nouvelle cellule de code insérée sous la cellule active** (la cellule active existante n'est pas modifiée ; la nouvelle cellule devient active et reçoit le focus) ; dans un éditeur de fichier, il est inséré au curseur ; sans notebook ni éditeur ouvert, il est copié (comme au lot 4). La notification dit où.
+- **EXG-L5-07** — L'insertion donne le SQL brut (le gabarit `selectInsertTemplate` a été retiré, D-124 ; l'insertion en magic SQL a son entrée de menu, lot 28). Dans le **dernier notebook utilisé** (règle de EXG-L4-03), le texte va dans une **nouvelle cellule de code insérée sous la cellule active** (la cellule active existante n'est pas modifiée ; la nouvelle cellule devient active et reçoit le focus) ; dans un éditeur de fichier, il est inséré au curseur ; sans notebook ni éditeur ouvert, il est copié (comme au lot 4). La notification dit où.
 - **EXG-L5-08** — Une table très large (≥ 200 colonnes) reste utilisable dans la boîte de dialogue (liste défilante, « Tout cocher/décocher »).
 - **EXG-L5-09** — Le SQL généré est identique pour la même entrée (déterministe).
 
@@ -57,7 +57,7 @@ Gabarits : `raw` → `{sql}` ; autres exemples documentés dans le README du lot
 - **CA-L5-05** — `limit` égal à 0, négatif ou non entier renvoie `INVALID_REQUEST` ; `limit: null` supprime la ligne `LIMIT` (EXG-L5-05).
 - **CA-L5-06** — Dans la boîte de dialogue, la limite proposée est `selectDefaultLimit` ; « Sans limite » est décoché par défaut (EXG-L5-05, 06).
 - **CA-L5-07** — Décocher des colonnes les retire du SQL inséré ; décocher toutes les colonnes désactive « Insérer » (EXG-L5-06).
-- **CA-L5-08** — Avec le gabarit `%%sql\n{sql}`, la nouvelle cellule reçoit la ligne de magie puis le SQL ; avec un gabarit sans `{sql}`, la configuration est refusée avec un message (EXG-L5-07).
+- **CA-L5-08** — L'insertion met le SQL brut dans la cellule (EXG-L5-07).
 - **CA-L5-09** — Sans notebook ni éditeur ouvert, le SQL est copié et l'utilisateur est notifié (EXG-L5-07).
 - **CA-L5-13** — « Insérer » dans un notebook crée une nouvelle cellule de code sous la cellule active, qui garde son contenu ; la nouvelle cellule est active ; la notification nomme le notebook et la cellule (EXG-L5-07).
 - **CA-L5-10** — Sur une table de 250 colonnes, la boîte de dialogue s'ouvre en moins de 2 s, défile et « Tout décocher » fonctionne (EXG-L5-08).

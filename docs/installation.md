@@ -157,15 +157,16 @@ dépasser) :
 | Variable | Défaut | Rôle |
 |---|---|---|
 | `VERTICAPY_CONNECTION` | `~/.vertica/connections.verticapy` | chemin du fichier de connexions |
-| `VEXP_PREVIEW_MAX_ROWS` | 1000 | lignes maximum d'un aperçu |
-| `VEXP_PREVIEW_DEFAULT_ROWS` | 100 | lignes d'un aperçu par défaut |
+| `VEXP_PREVIEW_MAX_ROWS` | 100000 | lignes maximum d'un aperçu |
+| `VEXP_PREVIEW_DEFAULT_ROWS` | 1000 | lignes d'un aperçu par défaut |
 | `VEXP_QUERY_TIMEOUT_SECONDS` | 1800 (30 min) | timeout par défaut d'une requête de l'utilisateur (aperçu, éditeur SQL) |
 | `VEXP_MAX_QUERY_TIMEOUT_SECONDS` | 1800 (30 min) | timeout maximum qu'un client peut demander |
 | `VEXP_STATS_SAMPLE_ROWS` | 10000 | échantillon des statistiques |
 | `VEXP_STATS_MAX_SAMPLE_ROWS` | 10000000 | plafond de l'échantillon |
 | `VEXP_STATS_TIMEOUT_SECONDS` | 120 | timeout par défaut des statistiques |
 | `VEXP_SQL_DEFAULT_ROWS` | 1000 | lignes d'un résultat de l'éditeur SQL par défaut |
-| `VEXP_SQL_MAX_ROWS` | 10000 | plafond de lignes de l'éditeur SQL |
+| `VEXP_SQL_MAX_ROWS` | 100000 | plafond de lignes de l'éditeur SQL |
+| `VEXP_LOAD_MAX_BYTES` | 104857600 (100 Mo) | taille maximale d'un fichier chargé dans Vertica (lot 31) ; `VEXP_SQL_ALLOW_WRITE=0` interdit aussi ce chargement |
 | `VEXP_SQL_ALLOW_WRITE` | 1 | `0` interdit les requêtes de modification de l'éditeur SQL (lecture seule stricte) |
 | `kerberos_user_name` | — | login proposé dans la boîte d'authentification (nom exact, en minuscules) |
 | `KERBEROS_DEFAULT_REALM` | `default_realm` de `krb5.conf` | domaine ajouté au login |

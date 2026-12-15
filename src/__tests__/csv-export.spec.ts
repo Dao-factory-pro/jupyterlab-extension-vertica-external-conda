@@ -44,14 +44,13 @@ describe('CA-L9-13 export CSV contrôlé', () => {
     );
   });
 
-  it('applique séparateur, tout entre guillemets et BOM', () => {
+  it('applique séparateur et tout entre guillemets, sans BOM', () => {
     const out = buildCsv(HEADER, [[1, 'a,b']], {
       ...DEFAULT_CSV_OPTIONS,
       delimiter: ';',
-      quoteAll: true,
-      bom: true
+      quoteAll: true
     });
-    expect(out).toBe('﻿"id";"note"\n"1";"a,b"\n');
+    expect(out).toBe('"id";"note"\n"1";"a,b"\n');
   });
 
   it('traite les caractères spéciaux', () => {
@@ -80,8 +79,7 @@ describe('CA-L9-13 export CSV contrôlé', () => {
             roundTrips(HEADER, ROWS, {
               delimiter,
               quoteAll,
-              special,
-              bom: true
+              special
             })
           ).toBe(true);
         }

@@ -8,37 +8,10 @@ import {
   setAll,
   toggleColumn
 } from '../actions/select-form';
-import { applyTemplate, validateTemplate } from '../actions/template';
 import { ApiError, IColumn } from '../api';
 import { TreeModel } from '../tree/model';
 
 const SQL = 'SELECT\n    "id"\nFROM "public"."clients"\nLIMIT 100';
-
-describe('CA-L5-08 gabarits d’insertion', () => {
-  it('raw renvoie le SQL tel quel', () => {
-    expect(applyTemplate('raw', SQL)).toBe(SQL);
-    expect(validateTemplate('raw')).toBeNull();
-  });
-
-  it('%%sql\\n{sql} : ligne de magie puis le SQL', () => {
-    // saisie avec la suite antislash-n (parametres) et avec un vrai saut de ligne
-    expect(applyTemplate('%%sql\\n{sql}', SQL)).toBe(`%%sql\n${SQL}`);
-    expect(applyTemplate('%%sql\n{sql}', SQL)).toBe(`%%sql\n${SQL}`);
-  });
-
-  it('gabarit utilisateur avec {sql} au milieu et caractères spéciaux', () => {
-    expect(applyTemplate('vp.vDataFrame("""\n{sql}\n""")', SQL)).toBe(
-      `vp.vDataFrame("""\n${SQL}\n""")`
-    );
-    expect(applyTemplate('{sql}', 'a $& b $1')).toBe('a $& b $1');
-  });
-
-  it('un gabarit sans {sql} est refusé avec un message', () => {
-    expect(validateTemplate('SELECT 1')).toMatch(/\{sql\}/);
-    expect(validateTemplate('')).not.toBeNull();
-    expect(validateTemplate('x {sql} y')).toBeNull();
-  });
-});
 
 const cols = (n: number): IColumn[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -171,7 +144,6 @@ async function setup(overrides: Partial<IControllerDeps> = {}) {
       calls.push(args);
       return SQL;
     },
-    getSelectTemplate: () => 'raw',
     ...overrides
   };
   return {
@@ -195,28 +167,6 @@ describe('CA-L5-08 insertion avec gabarit', () => {
     );
     expect(inserted).toEqual([SQL]);
     expect(calls[0]).toEqual(['c', 'public', 'clients', ['id'], 100]);
-  });
-
-  it('applique %%sql\\n{sql}', async () => {
-    const { controller, inserted } = await setup({
-      getSelectTemplate: () => '%%sql\n{sql}'
-    });
-    await controller.generateSelect(
-      'o:public:table:clients',
-      [],
-      null,
-      'insert'
-    );
-    expect(inserted).toEqual([`%%sql\n${SQL}`]);
-  });
-
-  it('gabarit sans {sql} : message, repli sur raw', async () => {
-    const { controller, inserted, notes } = await setup({
-      getSelectTemplate: () => 'SELECT 1'
-    });
-    await controller.generateSelect('o:public:table:clients', [], 10, 'insert');
-    expect(inserted).toEqual([SQL]);
-    expect(notes[0]).toMatch(/^warning:.*\{sql\}/);
   });
 });
 

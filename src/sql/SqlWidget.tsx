@@ -65,6 +65,9 @@ export interface ISqlWidgetOptions {
   getMaxRows(): number;
   getMaxSampleRows(): number;
   getDefaultSchema(): string;
+  /** Schémas épinglés et schémas connus de l'arbre, pour limiter les suggestions (lot 27). */
+  getPinnedSchemas?(): string[];
+  getSchemaNames?(): string[];
   initialSql: string;
   /** Ouvre l'apercu d'une table ou vue (Ctrl + clic sur son nom ou son alias, E-04) ; absent : pas de lien. */
   openTable?(target: {
@@ -127,6 +130,27 @@ function SqlTab(props: { widget: SqlWidget }): JSX.Element {
               <option value="">{labels.connectionPlaceholder}</option>
               {widget.options.connections.map(name => (
                 <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="jp-VerticaExplorer-checkRow">
+            {labels.completionScope}
+            <select
+              className="jp-VerticaExplorer-select"
+              aria-label={labels.completionScope}
+              title={labels.completionScopeHint}
+              value={widget.completionScope}
+              onChange={e => {
+                widget.completionScope = e.target.value;
+                widget.update();
+              }}
+            >
+              <option value="all">{labels.completionScopeAll}</option>
+              <option value="pinned">{labels.completionScopePinned}</option>
+              {(widget.options.getSchemaNames?.() ?? []).map(name => (
+                <option key={name} value={`s:${name}`}>
                   {name}
                 </option>
               ))}
@@ -533,6 +557,20 @@ export class SqlWidget extends ReactWidget {
     return this.options.controller;
   }
 
+  /** Schémas des suggestions : `all`, `pinned` ou `s:<schéma>` (lot 27). */
+  completionScope = 'all';
+
+  /** Liste de schémas à proposer, ou null pour tous (EXG-L27-03). */
+  scopeSchemas(): string[] | null {
+    if (this.completionScope === 'pinned') {
+      return this.options.getPinnedSchemas?.() ?? [];
+    }
+    if (this.completionScope.startsWith('s:')) {
+      return [this.completionScope.slice(2)];
+    }
+    return null;
+  }
+
   setConnection(name: string): void {
     this.connection = name;
     this.options.completion.clear();
@@ -780,7 +818,8 @@ export class SqlWidget extends ReactWidget {
         data,
         {
           explicit: ctx.explicit,
-          defaultSchema: this.options.getDefaultSchema()
+          defaultSchema: this.options.getDefaultSchema(),
+          scope: this.scopeSchemas()
         }
       );
       if (ctx.aborted) {

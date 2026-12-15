@@ -10,7 +10,7 @@ import { ISettingRegistry } from '@jupyterlab/settingregistry';
 import { IStateDB } from '@jupyterlab/statedb';
 import type { ReadonlyPartialJSONValue } from '@lumino/coreutils';
 
-import { HttpExplorerApi, IExplorerApi, getHealth } from './api';
+import { HttpExplorerApi, IExplorerApi, IServerLimits, getHealth } from './api';
 import { watchExternalRequests } from './network-guard';
 import { Dialog, showDialog } from '@jupyterlab/apputils';
 import { IEditorServices } from '@jupyterlab/codeeditor';
@@ -33,6 +33,10 @@ import { StatsController } from './stats/controller';
 import { confirmFullDialog } from './stats/StatsView';
 import { ObjectWidget, TabMode } from './object-tab';
 import { NAME_ACTIONS, NameAction, actionsFor } from './actions/names';
+import { capped } from './server-limits';
+import { FileDialog } from '@jupyterlab/filebrowser';
+import { loadFilter } from './load/form';
+import { openLoadDialog } from './load/dialog';
 import { PANEL_ID, VerticaPanel } from './panel';
 import { INodePath, TreeModel } from './tree/model';
 import { quoteIdent } from './quoting';
@@ -56,11 +60,13 @@ const MENU_RANK = {
   'copy-qualified-name': 11,
   'insert-name': 12,
   select: 13,
+  verticapy: 13.2,
   preview: 14,
   stats: 15,
   'sql-here': 16,
   'pin-schema': 17,
-  'refresh-schema': 18
+  'refresh-schema': 18,
+  'load-file': 16.8
 } as const;
 
 /** Separateurs du menu contextuel entre les themes. */
@@ -158,8 +164,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
       ask: 'risk',
       delimiter: ',',
       quoteAll: false,
-      special: 'keep',
-      bom: false
+      special: 'keep'
     };
     const files = createFileService({
       getCsvPrefs: () => csvPrefs,
@@ -188,17 +193,21 @@ const plugin: JupyterFrontEndPlugin<void> = {
     restorer?.add(panel, PANEL_ID);
 
     // Copie et insertion de noms (lot 4).
-    let doubleClickAction: 'preview' | 'insert' | 'copy' = 'preview';
+    let doubleClickAction: 'insert' | 'copy' = 'insert';
     let selectDefaultLimit = 100;
-    let selectTemplate = 'raw';
-    let previewDefaultRows = 100;
-    let previewMaxRows = 1000;
+    let previewDefaultRows = 1000;
+    let userPreviewMaxRows = 100000;
+    // Plafonds annoncés par le serveur (lot 29) ; le plus bas de ceux du serveur et de l'utilisateur s'applique.
+    let serverLimits: IServerLimits | null = null;
+    let previewMaxRows = 100000;
     let queryTimeoutSeconds = 1800;
     let statsTimeoutSeconds = 120;
     let statsSampleRows = 10000;
+    let userStatsMaxSampleRows = 10000000;
     let statsMaxSampleRows = 10000000;
     let sqlDefaultRows = 1000;
-    let sqlMaxRows = 10000;
+    let userSqlMaxRows = 100000;
+    let sqlMaxRows = 100000;
     // Cible d'insertion (P-14) : la fenêtre active seulement (notebook ou fenêtre SQL).
     const resolver = new TargetResolver(
       app.shell as unknown as ConstructorParameters<typeof TargetResolver>[0],
@@ -212,6 +221,14 @@ const plugin: JupyterFrontEndPlugin<void> = {
         Notification[kind](message, { autoClose: 2500 });
       },
       getDoubleClickAction: () => doubleClickAction,
+      insertInSql: text => {
+        const target = resolver.resolveSql();
+        if (!target) {
+          return false;
+        }
+        target.replaceSelection(text);
+        return true;
+      },
       openPreview: nodeId => {
         const node = model.nodes.get(nodeId);
         if (node) {
@@ -220,10 +237,12 @@ const plugin: JupyterFrontEndPlugin<void> = {
         }
       },
       buildSelect: (connection, schema, object, columns, limit) =>
-        api.buildSelect(connection, schema, object, columns, limit),
-      getSelectTemplate: () => selectTemplate
+        api.buildSelect(connection, schema, object, columns, limit)
     });
-    model.onDoubleClick(node => void controller.doubleClick(node.id));
+    model.onDoubleClick(
+      (node, mods) => void controller.doubleClick(node.id, mods)
+    );
+    model.dragText = id => controller.dragText(id);
 
     const commandLabels: Record<NameAction, () => string> = {
       'copy-name': () => labels.copyName,
@@ -288,6 +307,66 @@ const plugin: JupyterFrontEndPlugin<void> = {
       command: REFRESH_SCHEMA_COMMAND,
       selector: '.jp-VerticaExplorer-row[data-node-type="schema"]',
       rank: MENU_RANK['refresh-schema']
+    });
+
+    // Chargement d'un fichier local dans un schema en ecriture (lot 31).
+    const LOAD_COMMAND = 'vertica-explorer:load-file';
+    const writableSchema = (args?: unknown) => {
+      const id =
+        (args as { nodeId?: string } | undefined)?.nodeId ?? model.selectedId;
+      const node = id ? model.nodes.get(id) : undefined;
+      return node?.type === 'schema' && node.access === 'write'
+        ? node
+        : undefined;
+    };
+    app.commands.addCommand(LOAD_COMMAND, {
+      label: () => labels.loadFileMenu,
+      describedBy: {
+        args: {
+          type: 'object',
+          properties: {
+            nodeId: {
+              type: 'string',
+              description:
+                'Identifiant du schéma en écriture (défaut : sélection)'
+            }
+          }
+        }
+      },
+      isEnabled: () => writableSchema() !== undefined && docManager !== null,
+      execute: async args => {
+        const node = writableSchema(args);
+        const schema = node?.path.schema;
+        if (!node || !schema || !docManager) {
+          return;
+        }
+        const chosen = await FileDialog.getOpenFiles({
+          manager: docManager,
+          title: labels.loadPickTitle,
+          defaultPath: fileBrowser?.model.path ?? '',
+          filter: loadFilter
+        });
+        const file = chosen.button.accept ? chosen.value?.[0] : undefined;
+        if (!file) {
+          return;
+        }
+        openLoadDialog({
+          api: httpApi,
+          connection: node.path.connection,
+          schema,
+          path: file.path,
+          onLoaded: () => void model.refreshSchema(schema)
+        });
+      }
+    });
+    palette?.addItem({
+      command: LOAD_COMMAND,
+      category: labels.paletteCategory
+    });
+    app.contextMenu.addItem({
+      command: LOAD_COMMAND,
+      selector: '.jp-VerticaExplorer-row[data-node-type="schema"]',
+      rank: MENU_RANK['load-file']
     });
 
     // Epingles (lot 3, EXG-L3-11) : menu contextuel et palette uniquement.
@@ -387,6 +466,50 @@ const plugin: JupyterFrontEndPlugin<void> = {
         selector: `.jp-VerticaExplorer-row[data-node-type="${type}"]`,
         rank: MENU_RANK.select
       });
+    }
+
+    // Code VerticaPy dans le notebook (lot 28) : vDataFrame ou magic SQL.
+    for (const [id, mode, label] of [
+      [
+        'vertica-explorer:insert-verticapy',
+        'vdf',
+        () => labels.insertVerticaPy
+      ],
+      [
+        'vertica-explorer:insert-magic-sql',
+        'magic',
+        () => labels.insertMagicSql
+      ]
+    ] as const) {
+      app.commands.addCommand(id, {
+        label,
+        describedBy: {
+          args: {
+            type: 'object',
+            properties: {
+              nodeId: {
+                type: 'string',
+                description:
+                  'Identifiant de la table ou vue (défaut : sélection)'
+              }
+            }
+          }
+        },
+        isEnabled: () => selectableNode() !== undefined,
+        execute: args => {
+          const node = selectableNode((args as { nodeId?: string }).nodeId);
+          if (node) {
+            controller.insertVerticaPy(node.id, mode, selectDefaultLimit);
+          }
+        }
+      });
+      for (const type of ['table', 'view'] as const) {
+        app.contextMenu.addItem({
+          command: id,
+          selector: `.jp-VerticaExplorer-row[data-node-type="${type}"]`,
+          rank: MENU_RANK.verticapy
+        });
+      }
     }
 
     // Apercu des donnees (lot 6) : onglet dans la zone principale, un par table ou vue.
@@ -619,6 +742,12 @@ const plugin: JupyterFrontEndPlugin<void> = {
           const schema = id ? model.nodes.get(id)?.path.schema : undefined;
           return schema ?? 'public';
         },
+        getPinnedSchemas: () => [...model.pinned],
+        getSchemaNames: () =>
+          model.rootChildren
+            .map(id => model.nodes.get(id))
+            .filter(n => n?.type === 'schema')
+            .map(n => (n as { label: string }).label),
         initialSql
       });
       sqlWidgets.add(widget);
@@ -709,18 +838,20 @@ const plugin: JupyterFrontEndPlugin<void> = {
       sqlWidgets.forEach(w => w.update());
     });
 
-    // Reglages : pageSize et hideSystemSchemas pilotent l'arbre ; defaultConnection
+    // Reglages : pageSize pilote l'arbre ; defaultConnection
     // est lu avant le premier chargement.
     const start = async (): Promise<void> => {
       if (settingRegistry) {
         try {
           const settings = await settingRegistry.load(PLUGIN_ID);
           pinSettings = settings;
+          model.languageControl = {
+            get: () => String(settings.get('language').composite),
+            set: value => void settings.set('language', value)
+          };
           const apply = (): void => {
             model.updateOptions({
-              pageSize: settings.get('pageSize').composite as number,
-              includeSystem: !(settings.get('hideSystemSchemas')
-                .composite as boolean)
+              pageSize: settings.get('pageSize').composite as number
             });
           };
           model.updateOptions({
@@ -734,7 +865,6 @@ const plugin: JupyterFrontEndPlugin<void> = {
             csvPrefs.quoteAll = settings.get('csvQuoteAll').composite === true;
             csvPrefs.special = settings.get('csvSpecial')
               .composite as ICsvPrefs['special'];
-            csvPrefs.bom = settings.get('csvBom').composite === true;
             model.applyPins(
               settings.get('pinnedSchemas').composite as Record<
                 string,
@@ -749,19 +879,22 @@ const plugin: JupyterFrontEndPlugin<void> = {
               )
             );
             const dbl = settings.get('doubleClickAction').composite;
-            doubleClickAction =
-              dbl === 'copy' || dbl === 'insert' ? dbl : 'preview';
+            doubleClickAction = dbl === 'copy' ? 'copy' : 'insert';
             selectDefaultLimit = Math.max(
               1,
               Number(settings.get('selectDefaultLimit').composite) || 100
             );
             previewDefaultRows = Math.max(
               1,
-              Number(settings.get('previewDefaultRows').composite) || 100
+              Number(settings.get('previewDefaultRows').composite) || 1000
             );
-            previewMaxRows = Math.max(
+            userPreviewMaxRows = Math.max(
               1,
-              Number(settings.get('previewMaxRows').composite) || 1000
+              Number(settings.get('previewMaxRows').composite) || 100000
+            );
+            previewMaxRows = capped(
+              userPreviewMaxRows,
+              serverLimits?.previewMaxRows
             );
             queryTimeoutSeconds = Math.max(
               1,
@@ -775,23 +908,25 @@ const plugin: JupyterFrontEndPlugin<void> = {
               1,
               Number(settings.get('statsSampleRows').composite) || 10000
             );
-            statsMaxSampleRows = Math.max(
+            userStatsMaxSampleRows = Math.max(
               1,
               Number(settings.get('statsMaxSampleRows').composite) || 10000000
             );
-            sqlMaxRows = Math.max(
-              1,
-              Number(settings.get('sqlMaxRows').composite) || 10000
+            statsMaxSampleRows = capped(
+              userStatsMaxSampleRows,
+              serverLimits?.statsMaxSampleRows
             );
+            userSqlMaxRows = Math.max(
+              1,
+              Number(settings.get('sqlMaxRows').composite) || 100000
+            );
+            sqlMaxRows = capped(userSqlMaxRows, serverLimits?.sqlMaxRows);
             sqlDefaultRows = Math.min(
               sqlMaxRows,
               Math.max(
                 1,
                 Number(settings.get('sqlDefaultRows').composite) || 1000
               )
-            );
-            selectTemplate = String(
-              settings.get('selectInsertTemplate').composite ?? 'raw'
             );
           };
           applyAll();
@@ -801,7 +936,7 @@ const plugin: JupyterFrontEndPlugin<void> = {
             'vertica-explorer : échec du chargement des paramètres',
             reason
           );
-          // Configuration refusee (ex. gabarit sans {sql}, EXG-L5-07) : message visible.
+          // Configuration refusee : message visible.
           Notification.warning(labels.settingsInvalid, { autoClose: 8000 });
         }
       }
@@ -813,7 +948,21 @@ const plugin: JupyterFrontEndPlugin<void> = {
     void start();
 
     getHealth()
-      .then(h => console.debug(`vertica-explorer : serveur ${h.version}`))
+      .then(h => {
+        console.debug(`vertica-explorer : serveur ${h.version}`);
+        // Plafonds du serveur : l'interface affiche la valeur réelle (lot 29, D-124).
+        if (h.limits) {
+          serverLimits = h.limits;
+          previewMaxRows = capped(userPreviewMaxRows, h.limits.previewMaxRows);
+          sqlMaxRows = capped(userSqlMaxRows, h.limits.sqlMaxRows);
+          statsMaxSampleRows = capped(
+            userStatsMaxSampleRows,
+            h.limits.statsMaxSampleRows
+          );
+          sqlDefaultRows = Math.min(sqlDefaultRows, sqlMaxRows);
+          sqlWidgets.forEach(w => w.update());
+        }
+      })
       .catch(reason =>
         console.error(
           'vertica-explorer : extension serveur absente ou en erreur',

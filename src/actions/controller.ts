@@ -2,7 +2,7 @@ import { toApiError } from '../api';
 import { labels } from '../labels';
 import { INodePath, ITreeNode, TreeModel } from '../tree/model';
 import { NameAction, textForNodes } from './names';
-import { applyTemplate, validateTemplate } from './template';
+import { planVerticaPy, VerticaPyMode } from './verticapy';
 
 /**
  * Cible d'insertion : le dernier notebook ou editeur de fichier utilise (EXG-L4-03).
@@ -12,6 +12,8 @@ import { applyTemplate, validateTemplate } from './template';
 export interface IInsertTarget {
   /** Insere un nom au curseur (remplace la selection), amene la cible au premier plan. */
   replaceSelection(text: string): void;
+  /** Code des cellules de code du notebook jusqu'a la cellule active comprise ; absent hors notebook (lot 28). */
+  codeAbove?(): string;
   /** Insere un bloc : nouvelle cellule de code sous la cellule active (notebook). */
   insertBlock(text: string): void;
   /** Ou le texte a ete insere : « analyse.ipynb, cellule 3 » (EXG-L4-07). */
@@ -25,9 +27,11 @@ export interface IControllerDeps {
   getTarget(): IInsertTarget | null;
   copyToClipboard(text: string): Promise<void>;
   notify(kind: NotifyKind, message: string): void;
-  getDoubleClickAction(): 'preview' | 'insert' | 'copy';
-  /** Ouvre l'apercu d'une table ou vue ; absent = repli sur l'insertion (EXG-L4-04). */
+  getDoubleClickAction(): 'insert' | 'copy';
+  /** Ouvre l'apercu d'une table ou vue (Alt + double-clic, EXG-L26-03). */
   openPreview?(nodeId: string): void;
+  /** Insere dans une fenetre SQL de l'extension ; false s'il n'y en a aucune (EXG-L26-03). */
+  insertInSql?(text: string): boolean;
   /** SELECT genere par le backend (lot 5). */
   buildSelect(
     connection: string,
@@ -36,8 +40,6 @@ export interface IControllerDeps {
     columns: string[],
     limit: number | null
   ): Promise<string>;
-  /** Gabarit `selectInsertTemplate` courant. */
-  getSelectTemplate(): string;
 }
 
 const MAX_PREVIEW = 60;
@@ -132,7 +134,7 @@ export class ActionsController {
 
   /**
    * Genere un SELECT (backend) puis l'insere ou le copie en appliquant le gabarit
-   * `selectInsertTemplate` (EXG-L5-07). Un gabarit invalide retombe sur `raw` avec un message.
+   * le SQL brut (le gabarit `selectInsertTemplate` n'existe plus, D-124).
    */
   async generateSelect(
     nodeId: string,
@@ -162,14 +164,8 @@ export class ActionsController {
       );
       return false;
     }
-    let template = this._deps.getSelectTemplate();
-    const problem = validateTemplate(template);
-    if (problem) {
-      this._deps.notify('warning', problem);
-      template = 'raw';
-    }
     await this._deliver(
-      applyTemplate(template, sql),
+      sql,
       mode === 'insert',
       {
         copied: labels.selectCopiedNotice,
@@ -180,21 +176,77 @@ export class ActionsController {
     return true;
   }
 
-  /** Double-clic : apercu, insertion ou copie selon le reglage (EXG-L4-04). */
-  async doubleClick(nodeId: string): Promise<void> {
-    const action = this._deps.getDoubleClickAction();
+  /**
+   * Double-clic : insere (ou copie) le nom, comme pour un schema ou une colonne (EXG-L26-02).
+   * Sur une table ou une vue, Alt ouvre l'apercu et Ctrl + Alt insere dans l'editeur SQL (EXG-L26-03).
+   */
+  async doubleClick(
+    nodeId: string,
+    mods: { alt?: boolean; ctrl?: boolean } = {}
+  ): Promise<void> {
     const node = this._model.nodes.get(nodeId);
-    if (
-      action === 'preview' &&
-      this._deps.openPreview &&
-      node &&
-      (node.type === 'table' || node.type === 'view')
-    ) {
-      this._deps.openPreview(nodeId);
-      return;
+    if (node && mods.alt && (node.type === 'table' || node.type === 'view')) {
+      if (mods.ctrl) {
+        const text = this.textFor('insert-name', nodeId);
+        if (text !== null && this._deps.insertInSql?.(text)) {
+          this._deps.notify(
+            'info',
+            `${labels.notifyInsertedSql} : ${preview(text)}`
+          );
+        } else {
+          this._deps.notify('warning', labels.notifyNoSql);
+        }
+        return;
+      }
+      if (this._deps.openPreview) {
+        this._deps.openPreview(nodeId);
+        return;
+      }
     }
-    const copy = action === 'copy';
+    const copy = this._deps.getDoubleClickAction() === 'copy';
     await this.run('insert-name', { nodeId, forceCopy: copy });
+  }
+
+  /**
+   * Insere du code VerticaPy dans le notebook actif (lot 28) : une cellule de preparation seulement si elle
+   * manque (import, connexion, `%load_ext`), puis la cellule de la requete ou du `vDataFrame`.
+   */
+  insertVerticaPy(nodeId: string, mode: VerticaPyMode, limit: number): boolean {
+    const node = this._model.nodes.get(nodeId);
+    const qualified = this.textFor('copy-qualified-name', nodeId);
+    const connection = node?.path.connection;
+    const target = this._deps.getTarget();
+    if (!node || !connection || qualified === null) {
+      return false;
+    }
+    if (!target?.codeAbove) {
+      this._deps.notify('warning', labels.notifyNoNotebook);
+      return false;
+    }
+    const plan = planVerticaPy(mode, {
+      connection,
+      qualified,
+      above: target.codeAbove(),
+      limit
+    });
+    if (plan.setup !== null) {
+      target.insertBlock(plan.setup);
+    }
+    target.insertBlock(plan.body);
+    this._deps.notify(
+      'info',
+      `${labels.notifyInsertedIn} ${target.describe()} : ${preview(plan.body)}`
+    );
+    return true;
+  }
+
+  /** Texte a deposer pour un glisser-deposer depuis `nodeId` (selection si elle le contient, EXG-L26-01). */
+  dragText(nodeId: string): string | null {
+    const selected = this._model.selectedIds.includes(nodeId)
+      ? this._model.selectedNodes()
+      : [];
+    const nodes = selected.length > 0 ? selected : this._targets(nodeId);
+    return textForNodes('insert-name', nodes);
   }
 }
 

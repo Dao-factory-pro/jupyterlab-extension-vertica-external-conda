@@ -30,5 +30,5 @@ export const viewIcon = make(
 
 export const columnIcon = make(
   'vertica-explorer:column',
-  '<g class="jp-icon3" fill="#616161"><path d="M8 3h8v18H8V3zm2 2v14h4V5h-4z"/></g>'
+  '<g class="jp-icon3" fill="#616161"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></g>'
 );

@@ -144,7 +144,7 @@ describe('CA-L0-15 aides par écran', () => {
   ] as const;
   const items = (text: string) => text.split('\n');
 
-  it('chaque aide a 3 points essentiels et la même structure dans les deux langues (P-16)', () => {
+  it('chaque aide a 5 à 6 points essentiels, une seule section « En savoir plus » et la même structure dans les deux langues (P-16, lot 30)', () => {
     const essentiels = (lignes: string[]) =>
       lignes.filter(l => l.startsWith('! ')).length;
     const titres = (lignes: string[]) =>
@@ -152,9 +152,11 @@ describe('CA-L0-15 aides par écran', () => {
     for (const [body, title] of topics) {
       const fr = items(frenchLabels[body]);
       const en = items(englishLabels[body]);
-      expect(essentiels(fr)).toBe(3);
-      expect(essentiels(en)).toBe(3);
-      expect(titres(en)).toBe(titres(fr));
+      expect(essentiels(fr)).toBeGreaterThanOrEqual(5);
+      expect(essentiels(fr)).toBeLessThanOrEqual(6);
+      expect(essentiels(en)).toBe(essentiels(fr));
+      expect(titres(fr)).toBe(1);
+      expect(titres(en)).toBe(1);
       expect(fr.length).toBe(en.length);
       for (const item of [...fr, ...en]) {
         expect(item.trim()).not.toBe('');
@@ -179,7 +181,7 @@ describe('CA-L0-15 aides par écran', () => {
     setLanguage('en');
     expect(labels.helpClose).toBe('Close');
     expect(labels.helpPanelBody.split('\n')[0]).toMatch(
-      /^! Choose a connection/
+      /^! Double-click: inserts the name/
     );
   });
 });
@@ -216,8 +218,6 @@ describe('CA-L9-11 libellés des fichiers et de l’historique', () => {
     expect(englishLabels.helpStatsBody).toMatch(/CSV/);
     expect(frenchLabels.helpSqlBody).toMatch(/Historique/);
     expect(englishLabels.helpSqlBody).toMatch(/History/);
-    expect(frenchLabels.helpSqlBody).toContain('Ouvrir un script (.sql)');
-    expect(englishLabels.helpSqlBody).toContain('Open script (.sql)');
   });
 });
 
@@ -242,10 +242,9 @@ describe('CA-L10-03 libellés des boutons de fichiers', () => {
     ]) {
       expect(text).not.toMatch(/[«“](CSV|Ouvrir|Enregistrer|Open|Save)[»”]/);
     }
-    expect(frenchLabels.helpSqlBody).toContain(
-      '« Enregistrer le script (.sql) »'
-    );
-    expect(englishLabels.helpSqlBody).toContain('“Save script (.sql)”');
+    // Les boutons de fichiers du SQL ne sont plus décrits dans l'aide (lot 30, D-125).
+    expect(frenchLabels.helpSqlBody).not.toContain('Enregistrer le script');
+    expect(englishLabels.helpSqlBody).not.toContain('Save script');
   });
 
   it('l’extension imposée est rappelée dans la boîte d’enregistrement', () => {

@@ -188,7 +188,8 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   margin: 6px 0 0;
   padding: 0;
   list-style: none;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 .jp-VerticaExplorer-item {
@@ -226,7 +227,14 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   justify-content: center;
 }
 
+.jp-VerticaExplorer-row {
+  min-width: 0;
+  user-select: none;
+}
+
 .jp-VerticaExplorer-label {
+  flex: 0 1 auto;
+  min-width: 2ch;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -252,6 +260,8 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
 }
 
 .jp-VerticaExplorer-secondary {
+  flex: 0 100000 auto;
+  min-width: 0;
   margin-left: 6px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -805,7 +815,8 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 }
 
 .jp-VerticaExplorer-accessMark {
-  margin-right: 4px;
+  flex: none;
+  margin-left: 4px;
   font-size: var(--jp-ui-font-size0);
   color: var(--jp-ui-font-color2);
 }
@@ -1070,6 +1081,11 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   background: var(--jp-success-color1);
 }
 
+.jp-VerticaExplorer-ticket-dot {
+  margin: 2px 8px 0;
+  min-height: 8px;
+}
+
 .jp-VerticaExplorer-ticket-warn::before {
   background: var(--jp-warn-color1);
 }
@@ -1162,4 +1178,68 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   text-decoration: underline;
   cursor: pointer;
   color: var(--jp-content-link-color);
+}
+
+/* Chargement d'un fichier local (lot 31). */
+.jp-VerticaExplorer-loadDialogHost .jp-Dialog-content {
+  width: 640px;
+  max-width: 92vw;
+}
+
+.jp-VerticaExplorer-loadOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.jp-VerticaExplorer-loadPreview {
+  max-height: 180px;
+  margin: 8px 0;
+  overflow: auto;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-loadPreview th,
+.jp-VerticaExplorer-loadPreview td {
+  padding: 2px 8px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.jp-VerticaExplorer-loadTarget {
+  margin: 8px 0;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+.jp-VerticaExplorer-loadColumns {
+  max-height: 180px;
+  margin: 8px 0;
+  overflow-y: auto;
+}
+
+.jp-VerticaExplorer-loadColumn {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.jp-VerticaExplorer-loadWarnings {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--jp-warn-color1);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-loadSql {
+  max-height: 260px;
+  margin: 8px 0;
+  padding: 8px;
+  overflow: auto;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  white-space: pre;
 }

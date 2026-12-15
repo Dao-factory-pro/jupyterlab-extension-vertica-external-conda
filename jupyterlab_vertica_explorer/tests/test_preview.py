@@ -181,6 +181,8 @@ FORBIDDEN = re.compile(
 def test_CA_L6_11_aucun_chemin_ne_construit_autre_chose_qu_un_select():
     """CA-L6-11 : analyse des litteraux SQL des modules et du SQL d'apercu genere."""
     for fichier in PKG.glob("*.py"):
+        if fichier.name == "loadfile.py":
+            continue  # seule exception : CREATE TABLE et COPY du lot 31 (D-126), testes a part
         tree = ast.parse(fichier.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -226,7 +228,7 @@ async def test_api_preview(jp_fetch, api):
 async def test_api_preview_erreurs(jp_fetch, api):
     base = {"connection": "C", "schema": "public", "object": "clients"}
     cas = [
-        ({**base, "rows": 5000}, 400),  # LIMIT_EXCEEDED
+        ({**base, "rows": 5_000_000}, 400),  # LIMIT_EXCEEDED
         ({**base, "rows": 0}, 400),
         ({**base, "rows": 5, "timeoutSeconds": 2000}, 400),
         ({**base, "rows": 5, "executionId": "!"}, 400),

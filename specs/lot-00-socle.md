@@ -64,7 +64,7 @@ et de tests en place.
 - **CA-L0-12** — Test unitaire : un balayage du code Python trouve tous les `ExplorerError(...)` et chacun a une traduction anglaise sans lettre accentuée française (EXG-L0-10).
 - **CA-L0-13** — Galata avec `language: en` : panneau, menu contextuel, aperçu, bascule statistiques (en-têtes, légende) et éditeur SQL sont en anglais ; avec `auto`, la langue de JupyterLab est suivie (EXG-L0-07).
 - **CA-L0-14** — Chaque écran (panneau, aperçu, statistiques, éditeur SQL) a un bouton « ? » accessible (nom accessible « Aide » / « Help ») qui ouvre une aide dont le titre nomme l'écran ; elle se ferme par « Fermer » ou Échap ; en anglais, titre et contenu sont en anglais (EXG-L0-11).
-- **CA-L0-15** — Test unitaire : pour chaque écran, l'aide française et l'aide anglaise ont le même nombre de puces (4 à 6), aucune vide, et l'aide anglaise ne contient pas de lettre accentuée française (EXG-L0-11).
+- **CA-L0-15** — Test unitaire : pour chaque écran, l'aide française et l'aide anglaise ont le même nombre de puces (5 à 6 lignes essentielles `! ` et une seule section « En savoir plus », lot 30), aucune vide, et l'aide anglaise ne contient pas de lettre accentuée française (EXG-L0-11).
 
 ## Tests attendus
 

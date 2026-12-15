@@ -22,6 +22,10 @@ interface ISqlCompletion {
   apply: string;
   kind: CompletionKind;
   detail?: string;
+  /** Nom seul de la table, pour classer d'abord ceux qui commencent par la saisie (lot 27). */
+  matchName?: string;
+  /** 0 : schema deja utilise dans la requete, 1 : schema par defaut, 2 : autre (lot 27). */
+  schemaRank?: number;
   /** Debut du remplacement propre a cette entree (sinon celui du resultat), par exemple `schema.table` (lot 13). */
   from?: number;
 }
@@ -315,7 +319,8 @@ export function parseTables(text: string): ITableRef[] {
 function rank(items: ISqlCompletion[], prefix: string): ISqlCompletion[] {
   const p = prefix.toLowerCase();
   const kept = items.filter(i => i.label.toLowerCase().includes(p));
-  const starts = (i: ISqlCompletion) => i.label.toLowerCase().startsWith(p);
+  const starts = (i: ISqlCompletion) =>
+    (i.matchName ?? i.label).toLowerCase().startsWith(p);
   const order: Record<CompletionKind, number> = {
     join: -1,
     column: 0,
@@ -330,6 +335,7 @@ function rank(items: ISqlCompletion[], prefix: string): ISqlCompletion[] {
     (a, b) =>
       Number(starts(b)) - Number(starts(a)) ||
       order[a.kind] - order[b.kind] ||
+      (a.schemaRank ?? 0) - (b.schemaRank ?? 0) ||
       a.label.localeCompare(b.label)
   );
   const seen = new Set<string>();
@@ -360,6 +366,8 @@ async function safe<T>(
 export interface ICompletionOptions {
   /** Schema suppose pour une table sans schema (defaut `public`). */
   defaultSchema?: string;
+  /** Schemas proposes (lot 27) : tous si absent ; sinon seulement ceux-ci (epingles ou un seul). */
+  scope?: string[] | null;
   /** Demande explicite (Ctrl+Espace) : propose aussi sans debut de mot. */
   explicit?: boolean;
 }
@@ -519,9 +527,20 @@ async function findTables(
   data: ICompletionData,
   defaultSchema: string,
   prefix: string,
-  notes: ICompletionNotes
+  notes: ICompletionNotes,
+  scope: string[] | null = null,
+  used: string[] = []
 ): Promise<IFoundTable[]> {
   const wanted = prefix.toLowerCase();
+  const allowed = (schema: string): boolean =>
+    scope === null || scope.some(x => x.toLowerCase() === schema.toLowerCase());
+  const usedLower = used.map(u => u.toLowerCase());
+  const schemaRank = (schema: string): number =>
+    usedLower.includes(schema.toLowerCase())
+      ? 0
+      : schema === defaultSchema
+        ? 1
+        : 2;
   const own = (
     await safe(() => data.objects(defaultSchema, prefix), [], notes)
   ).map(r => ({ schema: defaultSchema, name: r.name, kind: r.kind }));
@@ -536,12 +555,22 @@ async function findTables(
   const out: IFoundTable[] = [];
   for (const r of [...own, ...others.filter(o => o.schema !== defaultSchema)]) {
     const key = `${r.schema}\u0000${r.name}`;
-    if (r.name.toLowerCase().startsWith(wanted) && !seen.has(key)) {
+    if (
+      r.name.toLowerCase().includes(wanted) &&
+      allowed(r.schema) &&
+      !seen.has(key)
+    ) {
       seen.add(key);
       out.push(r);
     }
   }
-  return out;
+  // Schemas deja utilises dans la requete d'abord, puis le schema par defaut (lot 27, D-122).
+  return out
+    .map((r, i) => ({ r, i }))
+    .sort(
+      (a, b) => schemaRank(a.r.schema) - schemaRank(b.r.schema) || a.i - b.i
+    )
+    .map(x => x.r);
 }
 
 /** `SELECT * FROM schema.table` pour chaque table ou vue, sans LIMIT (EXG-L13-01 a 03). */
@@ -694,13 +723,28 @@ async function computeInner(
       detail: r.kind === 'view' ? labels.completionView : labels.completionTable
     }));
   /** Table ajoutee a la requete : le schema est toujours ecrit devant (`public.clients`). */
+  const scope = options.scope ?? null;
+  const usedSchemas: string[] = [];
+  for (const ref of parseTables(text)) {
+    if (ref.schema) {
+      usedSchemas.push(ref.schema);
+    }
+  }
   const qualifiedTableItems = (rows: IFoundTable[]): ISqlCompletion[] =>
     rows.map(r => ({
       // Hors schema par defaut, le schema fait partie du libelle : deux tables de meme nom restent distinctes.
       label: r.schema === defaultSchema ? r.name : `${r.schema}.${r.name}`,
       apply: `${quoteIfNeeded(r.schema)}.${name(r.name)} ${aliasOf(r.name)}`,
       kind: r.kind,
-      detail: `${r.kind === 'view' ? labels.completionView : labels.completionTable} \u00b7 ${r.schema}`
+      detail: `${r.kind === 'view' ? labels.completionView : labels.completionTable} \u00b7 ${r.schema}`,
+      matchName: r.name,
+      schemaRank: usedSchemas.some(
+        u => u.toLowerCase() === r.schema.toLowerCase()
+      )
+        ? 0
+        : r.schema === defaultSchema
+          ? 1
+          : 2
     }));
   const columnItems = (
     rows: { name: string; type: string }[],
@@ -767,7 +811,7 @@ async function computeInner(
     if (schema) {
       const rows = await safe(() => data.objects(schema, prefix), [], notes);
       const wanted = rows.filter(r =>
-        r.name.toLowerCase().startsWith(prefix.toLowerCase())
+        r.name.toLowerCase().includes(prefix.toLowerCase())
       );
       const snippets = atQueryStart(text, pos, chain)
         ? selectAllItems(
@@ -827,19 +871,31 @@ async function computeInner(
   ];
   const schemas = await safe(() => data.schemas(), [] as string[], notes);
   items.push(
-    ...schemas.map(s => ({
-      label: s,
-      apply: name(s),
-      kind: 'schema' as const,
-      detail: labels.completionSchema
-    }))
+    ...schemas
+      .filter(
+        s =>
+          scope === null || scope.some(x => x.toLowerCase() === s.toLowerCase())
+      )
+      .map(s => ({
+        label: s,
+        apply: name(s),
+        kind: 'schema' as const,
+        detail: labels.completionSchema
+      }))
   );
   // Debut de requete : table seule -> « SELECT * » ; apres FROM / JOIN : noms de tables (EXG-L13-01, 14).
   const startQuery = qualifiers.length === 0 && atQueryStart(text, pos, chain);
   const tablePosition = /\b(?:from|join)\s+$/i.test(maskedBefore);
   const exactSnippets: string[] = []; // dans l'ordre de findTables : schema par defaut d'abord
   if ((startQuery || tablePosition) && prefix !== '') {
-    const rows = await findTables(data, defaultSchema, prefix, notes);
+    const rows = await findTables(
+      data,
+      defaultSchema,
+      prefix,
+      notes,
+      scope,
+      usedSchemas
+    );
     items.push(...qualifiedTableItems(rows));
     if (startQuery) {
       const snippets = selectAllItems(rows, from, aliasOf);

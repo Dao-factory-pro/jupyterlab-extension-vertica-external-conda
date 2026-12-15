@@ -274,14 +274,6 @@ function CsvForm(props: {
         />{' '}
         {labels.csvQuoteAll}
       </label>
-      <label className="jp-VerticaExplorer-field">
-        <input
-          type="checkbox"
-          checked={value.bom}
-          onChange={e => update({ bom: e.target.checked })}
-        />{' '}
-        {labels.csvBom}
-      </label>
     </div>
   );
 }
@@ -325,8 +317,7 @@ export function createFileService(deps: IFileServiceDeps): IFileService {
           const body = new CsvBody(report, {
             delimiter: prefs.delimiter,
             quoteAll: prefs.quoteAll,
-            special: prefs.special,
-            bom: prefs.bom
+            special: prefs.special
           });
           const answer = await new Dialog({
             title: labels.csvTitle,

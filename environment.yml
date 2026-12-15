@@ -20,5 +20,6 @@ dependencies:
   - pre-commit                   # qualité
   - conda-build =25.11.1         # build : paquet conda de l'extension (make package)
   - conda =26.9.4               # build : requis par conda-build (la recette appelle conda)
+  - zstandard                    # lot 31 : lecture des fichiers .zst (aperçu et types)
   - pykerberos                   # lot 14 : authentification Kerberos (module `kerberos`)
   - krb5                         # lot 14 : kinit / klist

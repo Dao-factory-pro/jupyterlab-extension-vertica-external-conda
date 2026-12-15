@@ -87,7 +87,9 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
   const blocks: string[] = [];
   const copied: string[] = [];
   const notes: string[] = [];
-  let action: 'preview' | 'insert' | 'copy' = 'insert';
+  let action: 'insert' | 'copy' = 'insert';
+  const sqlInserted: string[] = [];
+  let sqlOpen = true;
   const previews: string[] = [];
   const full: IControllerDeps = {
     getTarget: () => ({
@@ -99,8 +101,13 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
     notify: (kind, message) => void notes.push(`${kind}:${message}`),
     getDoubleClickAction: () => action,
     openPreview: id => void previews.push(id),
+    insertInSql: t => {
+      if (sqlOpen) {
+        sqlInserted.push(t);
+      }
+      return sqlOpen;
+    },
     buildSelect: async () => 'SELECT\n    "id"\nFROM "public"."clients"',
-    getSelectTemplate: () => 'raw',
     ...deps
   };
   const controller = new ActionsController(model, full);
@@ -112,7 +119,9 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
     copied,
     notes,
     previews,
-    setAction: (a: 'preview' | 'insert' | 'copy') => (action = a)
+    sqlInserted,
+    setSql: (open: boolean) => (sqlOpen = open),
+    setAction: (a: 'insert' | 'copy') => (action = a)
   };
 }
 
@@ -126,18 +135,54 @@ describe('CA-L4-05 CA-L4-06 insertion et double-clic', () => {
     expect(inserted).toEqual(['public.clients']);
   });
 
-  it('le double-clic ouvre l’aperçu d’une table ou vue ; colonne et schéma : insertion', async () => {
-    const { controller, inserted, previews, setAction, model } = await setup();
-    setAction('preview');
+  it('CA-L26-02 : le double-clic insère le nom partout, sans ouvrir d’aperçu', async () => {
+    const { controller, inserted, previews, model } = await setup();
     await controller.doubleClick('o:public:table:clients');
-    expect(previews).toEqual(['o:public:table:clients']);
-    expect(inserted).toEqual([]);
     const column = Array.from(model.nodes.values()).find(
       n => n.type === 'column' && n.label === 'nom'
     )!;
     await controller.doubleClick(column.id);
-    expect(previews).toHaveLength(1);
-    expect(inserted).toEqual(['nom']);
+    expect(previews).toEqual([]);
+    expect(inserted).toEqual(['public.clients', 'nom']);
+  });
+
+  it('CA-L26-03 : Alt + double-clic ouvre l’aperçu d’une table ; Ctrl + Alt l’insère dans l’éditeur SQL', async () => {
+    const { controller, inserted, previews, sqlInserted, setSql, notes } =
+      await setup();
+    await controller.doubleClick('o:public:table:clients', { alt: true });
+    expect(previews).toEqual(['o:public:table:clients']);
+    await controller.doubleClick('o:public:table:clients', {
+      alt: true,
+      ctrl: true
+    });
+    expect(sqlInserted).toEqual(['public.clients']);
+    expect(inserted).toEqual([]);
+    setSql(false);
+    await controller.doubleClick('o:public:table:clients', {
+      alt: true,
+      ctrl: true
+    });
+    expect(notes[notes.length - 1]).toContain('warning:');
+    // Alt sur un schéma : simple insertion
+    await controller.doubleClick('s:public', { alt: true });
+    expect(inserted).toEqual(['public']);
+  });
+
+  it('CA-L26-01 : le glisser dépose les noms, séparés par des virgules pour plusieurs colonnes', async () => {
+    const { controller, model } = await setup();
+    expect(controller.dragText('o:public:table:clients')).toBe(
+      'public.clients'
+    );
+    expect(controller.dragText('s:public')).toBe('public');
+    const id = col('id');
+    const nom = col('nom');
+    model.select(id);
+    model.toggleSelect(nom);
+    expect(controller.dragText(nom)).toBe('id, nom');
+    // Une ligne hors de la sélection : seule elle est déposée.
+    expect(controller.dragText('o:public:table:clients')).toBe(
+      'public.clients'
+    );
   });
 
   it('le double-clic insère avec doubleClickAction = insert et copie si = copy', async () => {
@@ -153,7 +198,6 @@ describe('CA-L4-05 CA-L4-06 insertion et double-clic', () => {
   it('CA-L4-06 : le double-clic sur un schéma insère (ou copie) son nom, il ne l’épingle pas', async () => {
     const { controller, inserted, copied, previews, setAction, model } =
       await setup();
-    setAction('preview'); // pas d'aperçu pour un schéma : repli sur l'insertion
     await controller.doubleClick('s:public');
     expect(inserted).toEqual(['public']);
     setAction('copy');

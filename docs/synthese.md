@@ -107,6 +107,13 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 22 | Alignement de l'authentification Kerberos avec l'extension SMB | [lot 22](../specs/lot-22-alignement-kerberos.md) | livré ; à valider (B50) |
 | 23 | Alignement de l'interface avec l'extension SMB (préférences bilingues, nom court) | [lot 23](../specs/lot-23-alignement-interface.md) | livré ; à valider (B51) |
 | 24 | Boîte de connexion simple, sans consigne de terminal (D-115) | [lot 24](../specs/lot-24-boite-connexion.md) | livré ; à valider (B52) |
+| 25 | Arbre et visuel : crayon à droite, alignement, icône, pastille Kerberos, comptage des vues (D-120) | [lot 25](../specs/lot-25-arbre-visuel.md) | livré ; à valider (B58) |
+| 26 | Glisser-déposer et raccourcis du double-clic (D-121) | [lot 26](../specs/lot-26-glisser-deposer-raccourcis.md) | livré ; à valider (B59) |
+| 27 | Auto-complétion : sous-chaîne, périmètre, schémas préférés (D-122) | [lot 27](../specs/lot-27-autocompletion-perimetre.md) | livré ; à valider (B60) |
+| 28 | Insertion de code VerticaPy dans un notebook (D-123) | [lot 28](../specs/lot-28-insertion-verticapy.md) | livré ; à valider (B61) |
+| 29 | Plafonds annoncés, réglages simplifiés, langue (D-124) | [lot 29](../specs/lot-29-plafonds-reglages.md) | livré ; à valider (B62) |
+| 30 | Aides refondues (D-125) | [lot 30](../specs/lot-30-aides-refondues.md) | livré ; à valider (B63) |
+| 31 | Charger un fichier local dans Vertica (D-126) | [lot 31](../specs/lot-31-chargement-fichiers.md) | livré ; à valider (B64) |
 
 « Validé » = joué sur un Vertica réel ou à l'écran par l'utilisateur. Le modèle d'une fiche : [modèle de lot](../specs/_modele-lot.md).
 

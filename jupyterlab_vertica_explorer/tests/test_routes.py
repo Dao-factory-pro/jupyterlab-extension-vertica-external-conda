@@ -13,7 +13,16 @@ async def test_CA_L0_04_health_authentifie(jp_fetch):
     """CA-L0-04 : 200 avec la version quand la session est authentifiee."""
     response = await jp_fetch("vertica-explorer", "api", "health")
     assert response.code == 200
-    assert json.loads(response.body) == {"status": "ok", "version": __version__}
+    body = json.loads(response.body)
+    assert body["status"] == "ok"
+    assert body["version"] == __version__
+    # Lot 29 : le serveur annonce ses plafonds au navigateur.
+    assert body["limits"] == {
+        "previewMaxRows": 100_000,
+        "sqlMaxRows": 100_000,
+        "statsMaxSampleRows": 10_000_000,
+        "loadMaxBytes": 100 * 1024 * 1024,
+    }
 
 
 async def test_CA_L0_04_health_refuse_sans_authentification(jp_fetch, jp_base_url, jp_serverapp):

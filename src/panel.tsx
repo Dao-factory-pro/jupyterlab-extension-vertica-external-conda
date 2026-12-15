@@ -8,6 +8,7 @@ import { HelpButton } from './help';
 import { verticaIcon } from './icon';
 import { labels } from './labels';
 import {
+  ticketHover,
   ticketNeedsSignIn,
   ticketText,
   ticketTone,
@@ -20,8 +21,13 @@ export const PANEL_ID = 'vertica-explorer:panel';
 
 /** Petit menu « ⋯ » de l'en-tete : actions de connexion, loin des icones d'usage courant (C3). */
 function MoreMenu(props: {
-  disabled: boolean;
-  items: { label: string; title?: string; onSelect(): void }[];
+  items: {
+    label: string;
+    title?: string;
+    disabled?: boolean;
+    checked?: boolean;
+    onSelect(): void;
+  }[];
 }): JSX.Element {
   const [open, setOpen] = React.useState(false);
   const host = React.useRef<HTMLSpanElement>(null);
@@ -55,7 +61,6 @@ function MoreMenu(props: {
         aria-label={labels.moreActions}
         aria-haspopup="menu"
         aria-expanded={open}
-        disabled={props.disabled}
         onClick={() => setOpen(value => !value)}
       >
         ⋯
@@ -66,7 +71,9 @@ function MoreMenu(props: {
             <button
               key={item.label}
               type="button"
-              role="menuitem"
+              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+              aria-checked={item.checked}
+              disabled={item.disabled}
               className="jp-VerticaExplorer-menuItem"
               title={item.title}
               onClick={() => {
@@ -74,7 +81,9 @@ function MoreMenu(props: {
                 item.onSelect();
               }}
             >
-              {item.label}
+              {item.checked === undefined
+                ? item.label
+                : `${item.checked ? '● ' : '○ '}${item.label}`}
             </button>
           ))}
         </div>
@@ -114,25 +123,41 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
             ⟳
           </button>
           <MoreMenu
-            disabled={!hasConnection}
             items={[
               {
                 label: labels.refresh,
+                disabled: !hasConnection,
                 onSelect: () => void model.refreshAll()
               },
               {
                 label: labels.collapseAll,
+                disabled: !hasConnection,
                 onSelect: () => model.collapseAll()
               },
               {
                 label: labels.catalogDetailsMenu,
+                disabled: !hasConnection,
                 onSelect: () => void model.openCatalogDetails()
               },
               {
                 label: labels.reconnect,
                 title: labels.reconnectHint,
+                disabled: !hasConnection,
                 onSelect: () => void model.reconnect(null)
-              }
+              },
+              ...(model.languageControl
+                ? (
+                    [
+                      ['auto', labels.languageAuto],
+                      ['fr', 'Français'],
+                      ['en', 'English']
+                    ] as const
+                  ).map(([value, label]) => ({
+                    label: `${labels.language} : ${label}`,
+                    checked: model.languageControl?.get() === value,
+                    onSelect: () => model.languageControl?.set(value)
+                  }))
+                : [])
             ]}
           />
         </span>
@@ -231,6 +256,17 @@ function TicketLine(props: { model: TreeModel }): JSX.Element {
   const view = ticketViewOfStatus(model.ticket);
   if (view === null) {
     return <></>;
+  }
+  if (!ticketNeedsSignIn(view)) {
+    // Ticket sain : un simple point, la durée de validité est au survol (D-120).
+    return (
+      <div
+        className="jp-VerticaExplorer-ticket jp-VerticaExplorer-ticket-dot"
+        role="status"
+        title={ticketHover(view)}
+        aria-label={ticketHover(view)}
+      />
+    );
   }
   return (
     <div

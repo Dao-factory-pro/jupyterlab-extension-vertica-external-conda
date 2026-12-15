@@ -17,6 +17,8 @@ const ICONS: Record<string, LabIcon> = {
   column: columnIcon
 };
 
+const DRAGGABLE = new Set(['schema', 'table', 'view', 'column']);
+
 function NodeStatus(props: {
   model: TreeModel;
   node: ITreeNode;
@@ -207,7 +209,25 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
                   model.select(node.id);
                 }
               }}
-              onDoubleClick={() => model.doubleClick(node.id)}
+              draggable={DRAGGABLE.has(node.type)}
+              onDragStart={e => {
+                const text = model.dragText?.(node.id) ?? null;
+                if (text === null) {
+                  e.preventDefault();
+                  return;
+                }
+                if (!model.selectedIds.includes(node.id)) {
+                  model.select(node.id);
+                }
+                e.dataTransfer.setData('text/plain', text);
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              onDoubleClick={e =>
+                model.doubleClick(node.id, {
+                  alt: e.altKey,
+                  ctrl: e.ctrlKey || e.metaKey
+                })
+              }
             >
               <span
                 className="jp-VerticaExplorer-caret"
@@ -228,6 +248,14 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
               {node.type !== 'more' && icon && (
                 <icon.react tag="span" className="jp-VerticaExplorer-icon" />
               )}
+              <span
+                className="jp-VerticaExplorer-label"
+                title={node.type === 'more' ? undefined : node.label}
+              >
+                {node.type === 'more' && node.status === 'loading'
+                  ? labels.loading
+                  : node.label}
+              </span>
               {node.type === 'schema' && node.access === 'write' && (
                 <span
                   className="jp-VerticaExplorer-accessMark"
@@ -238,11 +266,6 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
                   ✎
                 </span>
               )}
-              <span className="jp-VerticaExplorer-label">
-                {node.type === 'more' && node.status === 'loading'
-                  ? labels.loading
-                  : node.label}
-              </span>
               {node.type === 'schema' && model.isPinned(node.label) && (
                 <span
                   className="jp-VerticaExplorer-pinMark"

@@ -184,11 +184,25 @@ def read_dsn(section: str, path: str | None = None) -> dict[str, Any]:
     return conn_info
 
 
+def quiet_notices(connection: Any) -> Any:
+    """Les avis du serveur (ex. 3791, vue sur une table absente) vont au journal de debogage.
+
+    Sans gestionnaire, le pilote les emet deux fois, par ``warnings.warn`` et par son journal
+    (``connection.py``), a chaque requete sur le catalogue : le journal de Jupyter en est noye.
+    """
+
+    def handler(message: Any) -> None:
+        LOG.debug("Avis Vertica %s : %s", getattr(message, "error_code", "?"), message.message)
+
+    connection.notice_handler = handler
+    return connection
+
+
 def vertica_connection(section: str, path: str | None = None) -> Any:
     """Ouvre une connexion ``vertica_python`` pour ``section``."""
     import vertica_python
 
-    return vertica_python.connect(**read_dsn(section, path))
+    return quiet_notices(vertica_python.connect(**read_dsn(section, path)))
 
 
 __all__ = [
