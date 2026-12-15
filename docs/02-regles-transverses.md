@@ -11,9 +11,6 @@ Ces règles s'appliquent à tous les lots. Chaque règle a un identifiant
   **Exception (lot 8, D-45)** : l'éditeur SQL exécute le SQL de l'utilisateur ; les lectures restent sur la
   session en lecture seule, les modifications exigent une confirmation explicite et une session d'écriture
   distincte (désactivable par `VEXP_SQL_ALLOW_WRITE=0`).
-  **Exception (lot 31, D-126)** : le chargement d'un fichier local construit `CREATE TABLE` et `COPY` **côté serveur**
-  (`loadfile.py`, seul module concerné : identifiants cités, types et options sur liste blanche, littéraux échappés), avec les mêmes
-  garde-fous (confirmation, session d'écriture distincte, `VEXP_SQL_ALLOW_WRITE=0`).
 - **RT-02 Pas de SQL libre.** Aucune route n'accepte un fragment de SQL du navigateur
   (**exception : les routes `/sql/*` du lot 8**, dont c'est l'objet).
   Les identifiants (schéma, table, colonne) sont revalidés contre le catalogue

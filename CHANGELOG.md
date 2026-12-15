@@ -3,6 +3,11 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.8.2 — 2026-12-15
+
+### Retiré
+- **Chargement de fichiers dans Vertica** (lot 31, D-131) : la commande « Charger un fichier… », ses routes serveur, le plafond `VEXP_LOAD_MAX_BYTES` et la dépendance `zstandard` disparaissent ; cette fonction, présente dans les versions 0.8.0 et 0.8.1, relèvera d'un autre périmètre.
+
 ## 0.8.1 — 2026-12-15
 
 ### Corrigé

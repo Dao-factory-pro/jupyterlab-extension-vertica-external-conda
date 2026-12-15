@@ -137,53 +137,6 @@ _RAW_RULES: list[tuple[str, _Template]] = [
         "Modification queries are disabled (VEXP_SQL_ALLOW_WRITE=0).",
     ),
     (
-        r"^Format de fichier non pris en charge "
-        r"\(CSV, CSV compressé en gz, bz2 ou zst\)\.$",
-        "Unsupported file format (CSV, gz, bz2 or zst compressed CSV).",
-    ),
-    (r"^Fichier introuvable\.$", "File not found."),
-    (
-        r"^Fichier trop gros : (.*) octets \(maximum : (.*)\)\.$",
-        r"File too large: \1 bytes (maximum: \2).",
-    ),
-    (
-        r"^Fichier illisible ou compressé de façon invalide\.$",
-        "File unreadable or invalidly compressed.",
-    ),
-    (r"^Le fichier n'est pas encodé en UTF-8\.$", "The file is not UTF-8 encoded."),
-    (r"^Le fichier est vide\.$", "The file is empty."),
-    (r"^Fichier CSV illisible\.$", "Unreadable CSV file."),
-    (r"^Trop de colonnes : (.*)\.$", r"Too many columns: \1."),
-    (r"^Guillemet invalide\.$", "Invalid quote character."),
-    (r"^Séparateur invalide\.$", "Invalid separator."),
-    (r"^Caractère nul interdit\.$", "Null character not allowed."),
-    (r"^Liste de colonnes invalide\.$", "Invalid column list."),
-    (r"^Type de colonne non autorisé\.$", "Column type not allowed."),
-    (r"^(\w+) doit être vrai ou faux\.$", r"\1 must be true or false."),
-    (r"^mode doit valoir create ou append\.$", "mode must be create or append."),
-    (r"^schema et table requis\.$", "schema and table are required."),
-    (r"^Options de fichier invalides\.$", "Invalid file options."),
-    (r"^Valeur NULL invalide\.$", "Invalid NULL value."),
-    (r"^rejectMax invalide\.$", "Invalid rejectMax."),
-    (
-        r"^Le chargement de fichiers est désactivé \(VEXP_SQL_ALLOW_WRITE=0\)\.$",
-        "File loading is disabled (VEXP_SQL_ALLOW_WRITE=0).",
-    ),
-    (
-        r"^Ce chargement modifie la base : confirmation requise\.$",
-        "This load modifies the database: confirmation required.",
-    ),
-    (
-        r"^Un chargement exige la session d'écriture\.$",
-        "A load requires the write session.",
-    ),
-    (r"^Champ path manquant ou invalide\.$", "Missing or invalid path field."),
-    (r"^Chemin de fichier refusé\.$", "File path refused."),
-    (
-        r"^Jupyter ne donne pas accès aux fichiers du disque local\.$",
-        "Jupyter does not give access to local disk files.",
-    ),
-    (
         r"^Cette requête modifie la base : confirmation requise\.$",
         "This query modifies the database: confirmation required.",
     ),

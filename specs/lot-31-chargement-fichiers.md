@@ -1,6 +1,6 @@
 # Lot 31 — Charger un fichier local dans Vertica
 
-- **Statut** : livré ; à valider (B64)
+- **Statut** : abandonné — retiré de l'extension (D-131) ; fiche conservée comme point de départ d'un autre périmètre (E-08)
 - **MVP** : non
 - **Dépend de** : lot 1 (exécution bornée et annulable), lot 8 (écriture confirmée), lot 9 (sélecteur de fichiers), lot 25 (schémas en écriture)
 - **Règles transverses applicables** : RT-02 (exception documentée D-126), RT-03, RT-05, RT-07

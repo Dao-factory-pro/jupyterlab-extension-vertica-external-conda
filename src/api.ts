@@ -35,7 +35,6 @@ export interface IServerLimits {
   previewMaxRows: number;
   sqlMaxRows: number;
   statsMaxSampleRows: number;
-  loadMaxBytes: number;
 }
 
 export interface IHealth {
@@ -116,74 +115,6 @@ export interface ISqlApi {
     sql: string,
     options: IStatsOptions
   ): Promise<IStatsResult>;
-}
-
-/** Contrat REST du chargement d'un fichier local (lot 31). */
-export interface ILoadColumn {
-  name: string;
-  type: string;
-}
-
-export interface ILoadAnalysis {
-  format: 'csv';
-  compression: 'GZIP' | 'BZIP' | 'ZSTD' | null;
-  sizeBytes: number;
-  maxBytes: number;
-  delimiter: string | null;
-  quote: string | null;
-  header: boolean | null;
-  recordTerminator: string | null;
-  columns: ILoadColumn[];
-  rows: string[][];
-  sampledRows: number;
-  sampleComplete: boolean;
-  /** Codes d'avertissement (`ragged`, `bom`, `empty_column:<colonne>`…). */
-  warnings: string[];
-}
-
-export interface ILoadOptions {
-  delimiter?: string;
-  quote?: string;
-  header?: boolean;
-  null?: string;
-}
-
-/** Corps d'un chargement : chemin relatif a la racine de Jupyter et options du COPY. */
-export interface ILoadRequest extends ILoadOptions {
-  connection: string;
-  path: string;
-  mode: 'create' | 'append';
-  schema: string;
-  table: string;
-  columns: { name: string; type?: string }[];
-  recordTerminator?: string;
-  rejectMax: number;
-}
-
-export interface ILoadPlan {
-  createSql: string | null;
-  copySql: string;
-  sizeBytes: number;
-}
-
-export interface ILoadResult {
-  executionId: string;
-  loaded: number;
-  rejected: number;
-  created: boolean;
-  schema: string;
-  table: string;
-  sizeBytes: number;
-  elapsedMs: number;
-}
-
-export interface ILoadApi {
-  loadAnalyze(path: string, options: ILoadOptions): Promise<ILoadAnalysis>;
-  /** SQL qui serait execute (`dryRun`), sans rien lancer ni confirmer. */
-  loadPlan(request: ILoadRequest): Promise<ILoadPlan>;
-  /** Charge le fichier ; la confirmation d'ecriture est donnee, annulable par `cancelExecution`. */
-  loadFile(request: ILoadRequest, executionId: string): Promise<ILoadResult>;
-  cancelExecution(executionId: string): Promise<boolean>;
 }
 
 /** Statistiques d'une colonne (lot 7) ; les cles non applicables a la famille sont absentes. */
@@ -508,7 +439,7 @@ function requestLong<T>(
 }
 
 /** Implementation HTTP de IExplorerApi. */
-export class HttpExplorerApi implements IExplorerApi, ISqlApi, ILoadApi {
+export class HttpExplorerApi implements IExplorerApi, ISqlApi {
   async listConnections(): Promise<string[]> {
     const r = await requestAPI<{ connections: string[] }>('connections');
     return r.connections;
@@ -732,30 +663,6 @@ export class HttpExplorerApi implements IExplorerApi, ISqlApi, ILoadApi {
       offset: options.offset ?? 0,
       timeoutSeconds: options.timeoutSeconds,
       executionId: options.executionId
-    });
-  }
-
-  loadAnalyze(path: string, options: ILoadOptions): Promise<ILoadAnalysis> {
-    return requestAPI<ILoadAnalysis>('load/analyze', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path, ...options })
-    });
-  }
-
-  loadPlan(request: ILoadRequest): Promise<ILoadPlan> {
-    return requestAPI<ILoadPlan>('load', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...request, dryRun: true })
-    });
-  }
-
-  loadFile(request: ILoadRequest, executionId: string): Promise<ILoadResult> {
-    return requestLong<ILoadResult>('load', {
-      ...request,
-      executionId,
-      confirmWrite: true
     });
   }
 

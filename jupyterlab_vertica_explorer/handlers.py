@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import os
 from typing import Any
 
 import tornado
@@ -21,7 +20,6 @@ from .execution import Executor
 from .i18n import LANGUAGE_HEADER, translate
 from .jobs import JobRegistry
 from .limits import Limits
-from .loadfile import LoadService
 from .preview import PreviewService, validate_execution_id
 from .sqlrun import SqlService
 from .stats import StatsService
@@ -52,7 +50,6 @@ class ExplorerState:
         self.preview = PreviewService(self.catalog, self.executor, self.limits)
         self.stats = StatsService(self.catalog, self.executor, self.limits)
         self.sql = SqlService(self.executor, self.stats, self.limits)
-        self.load = LoadService(self.executor, self.limits)
         self.jobs = JobRegistry()
 
 
@@ -136,7 +133,6 @@ class HealthHandler(ExplorerHandler):
                 "previewMaxRows": limits.preview_max_rows,
                 "sqlMaxRows": limits.sql_max_rows,
                 "statsMaxSampleRows": limits.stats_max_sample_rows,
-                "loadMaxBytes": limits.load_max_bytes,
             },
         }
         self.finish(json.dumps(body))
@@ -321,55 +317,6 @@ class SqlRunHandler(LongRunHandler):
         if result.get("message"):
             result = {**result, "message": translate(result["message"], language)}
         return result
-
-
-def _local_file(handler: ExplorerHandler, body: dict[str, Any]) -> tuple[str, str]:
-    """Chemin disque d'un fichier choisi dans le navigateur (chemin relatif a la racine de Jupyter).
-
-    Refuse ce qui sort de la racine (y compris par lien symbolique) et les fichiers masques.
-    """
-    path = body.get("path")
-    if not isinstance(path, str) or path.strip("/") == "":
-        raise ExplorerError("INVALID_REQUEST", "Champ path manquant ou invalide.", "")
-    manager = handler.contents_manager
-    resolve = getattr(manager, "_get_os_path", None)
-    root = getattr(manager, "root_dir", None)
-    if resolve is None or not isinstance(root, str):
-        raise ExplorerError(
-            "INVALID_REQUEST", "Jupyter ne donne pas accès aux fichiers du disque local.", ""
-        )
-    api_path = path.strip("/")
-    try:
-        os_path = resolve(api_path)
-    except Exception:
-        raise ExplorerError("INVALID_REQUEST", "Chemin de fichier refusé.", "") from None
-    real_root = os.path.realpath(root)
-    inside = os.path.realpath(os_path).startswith(real_root + os.sep)
-    # Fichiers masques : un element du chemin commence par un point (``is_hidden`` est asynchrone).
-    hidden = not getattr(manager, "allow_hidden", False) and any(
-        part.startswith(".") for part in api_path.split("/")
-    )
-    if not inside or hidden:
-        raise ExplorerError("INVALID_REQUEST", "Chemin de fichier refusé.", "")
-    return os_path, os.path.basename(os_path)
-
-
-class LoadAnalyzeHandler(ExplorerHandler):
-    """POST /load/analyze : apercu, delimiteur et types proposes d'un fichier local (lot 31)."""
-
-    @tornado.web.authenticated
-    async def post(self) -> None:
-        body = _json_body(self)
-        os_path, name = _local_file(self, body)
-        self.finish(json.dumps(self.state.load.analyze(os_path, name, body)))
-
-
-class LoadHandler(LongRunHandler):
-    """POST /load : charge un fichier local dans Vertica par COPY (lot 31, exception RT-02)."""
-
-    async def compute(self, body: dict[str, Any]) -> dict[str, Any]:
-        os_path, name = _local_file(self, body)
-        return await self.state.load.load(_string_field(body, "connection"), os_path, name, body)
 
 
 class SqlStatsHandler(LongRunHandler):
@@ -614,8 +561,6 @@ def setup_route_handlers(web_app: Any, state: ExplorerState | None = None) -> Ex
         (route("stats"), StatsHandler),
         (route("stats", "estimate"), StatsEstimateHandler),
         (route("sql", "run"), SqlRunHandler),
-        (route("load", "analyze"), LoadAnalyzeHandler),
-        (route("load"), LoadHandler),
         (route("sql", "stats"), SqlStatsHandler),
     ]
     web_app.add_handlers(".*$", handlers)

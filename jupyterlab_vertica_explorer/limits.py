@@ -38,8 +38,6 @@ class Limits:
     sql_default_rows: int = 1000
     sql_max_rows: int = 100_000
     sql_allow_write: bool = True
-    #: Chargement d'un fichier local dans Vertica (lot 31) : taille maximale du fichier (octets).
-    load_max_bytes: int = 100 * 1024 * 1024
 
     @classmethod
     def from_env(cls) -> Limits:
@@ -53,7 +51,6 @@ class Limits:
             max_timeout_seconds=_env_int("VEXP_MAX_QUERY_TIMEOUT_SECONDS", 1800),
             sql_default_rows=_env_int("VEXP_SQL_DEFAULT_ROWS", 1000),
             sql_max_rows=_env_int("VEXP_SQL_MAX_ROWS", 100_000),
-            load_max_bytes=_env_int("VEXP_LOAD_MAX_BYTES", 100 * 1024 * 1024),
             sql_allow_write=os.environ.get("VEXP_SQL_ALLOW_WRITE", "1").strip().lower()
             not in ("0", "false", "no", "non", "off"),
         )

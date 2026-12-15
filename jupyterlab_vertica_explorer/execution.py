@@ -42,17 +42,6 @@ class ExecutionResult:
     types: list[str] = field(default_factory=list)
 
 
-@dataclass(frozen=True)
-class LoadJob:
-    """Chargement d'un fichier local par ``COPY ... FROM STDIN`` (lot 31, EXG-L31-05)."""
-
-    path: str
-    copy_sql: str
-    #: Creation de la table (DDL) avant le COPY ; ``drop_sql`` la defait si le COPY echoue.
-    create_sql: str | None = None
-    drop_sql: str | None = None
-
-
 @dataclass
 class _Running:
     session: Session
@@ -129,16 +118,12 @@ class Executor:
         write: bool = False,
         channel: str = "user",
         consumer: RowConsumer | None = None,
-        load: LoadJob | None = None,
     ) -> ExecutionResult:
         """Execute ``sql`` ; leve ``TIMEOUT``, ``LIMIT_EXCEEDED`` ou ``CANCELLED``.
 
         ``consumer`` (lot 20) : les lignes sont lues par paquets et remises a cette fonction, dans
         le fil d'execution de la requete ; le resultat rendu n'a alors **aucune ligne** (seul
         ``truncated`` est renseigne). La memoire ne garde qu'un paquet a la fois.
-
-        ``load`` (lot 31) : chargement d'un fichier en flux ; ``sql`` est alors ignore, le resultat
-        a deux colonnes (lignes chargees, lignes rejetees). Exige ``write=True``.
 
         ``write=True`` (lot 8 uniquement) utilise la session d'ecriture distincte et valide la
         transaction ; sans lui, seules des lectures passent (RT-01).
@@ -150,8 +135,6 @@ class Executor:
         """
         if not write:
             assert_read_only(sql)
-        if load is not None and not write:
-            raise ExplorerError("INTERNAL", "Un chargement exige la session d'écriture.", "")
         if max_rows < 1 or timeout <= 0:
             raise ExplorerError("INVALID_REQUEST", "Limites d'exécution invalides.", "")
         exec_id = execution_id or uuid.uuid4().hex
@@ -174,7 +157,6 @@ class Executor:
                     False,
                     True,
                     consumer,
-                    None,
                 )
             except _CatalogChannelUnavailable:
                 LOG.info("Session du catalogue indisponible pour %s : voie utilisateur", connection)
@@ -190,7 +172,6 @@ class Executor:
             write,
             False,
             consumer,
-            load,
         )
 
     async def _execute_on(
@@ -205,7 +186,6 @@ class Executor:
         write: bool,
         catalog: bool,
         consumer: RowConsumer | None = None,
-        load: LoadJob | None = None,
     ) -> ExecutionResult:
         loop = asyncio.get_running_loop()
         lock = (
@@ -252,7 +232,6 @@ class Executor:
                     on_overflow,
                     write,
                     consumer,
-                    load,
                 )
             finally:
                 running.done = True
@@ -273,15 +252,11 @@ class Executor:
         on_overflow: Overflow,
         write: bool = False,
         consumer: RowConsumer | None = None,
-        load: LoadJob | None = None,
     ) -> ExecutionResult:
         session = running.session
-        if load is not None:
-            future = loop.run_in_executor(self.manager.pool, self._blocking_load, session, load)
-        else:
-            future = loop.run_in_executor(
-                self.manager.pool, self._blocking, session, sql, params, max_rows, write, consumer
-            )
+        future = loop.run_in_executor(
+            self.manager.pool, self._blocking, session, sql, params, max_rows, write, consumer
+        )
         shielded = asyncio.ensure_future(asyncio.shield(future))
         waiter = asyncio.ensure_future(running.wakeup.wait())
         try:
@@ -360,41 +335,6 @@ class Executor:
             return columns, rows, more, types
         finally:
             with contextlib.suppress(Exception):  # session possiblement deja fermee
-                cursor.close()
-
-    @staticmethod
-    def _blocking_load(
-        session: Session, load: LoadJob
-    ) -> tuple[list[str], list[tuple[Any, ...]], bool, list[str]]:
-        """Chargement en flux : le fichier est lu par blocs, jamais charge entierement en memoire.
-
-        Un echec (ou une annulation, qui ferme la session) annule la transaction du COPY ; la table
-        creee juste avant est supprimee si la session est encore utilisable.
-        """
-        cursor = session.conn.cursor()
-        created = False
-        try:
-            try:
-                if load.create_sql:
-                    cursor.execute(load.create_sql)
-                    created = True
-                with open(load.path, "rb") as source:
-                    cursor.copy(load.copy_sql, source)
-                cursor.execute("SELECT GET_NUM_ACCEPTED_ROWS(), GET_NUM_REJECTED_ROWS()")
-                row = cursor.fetchone()
-                session.conn.commit()
-            except BaseException:
-                with contextlib.suppress(Exception):
-                    session.conn.rollback()
-                if created and load.drop_sql:
-                    with contextlib.suppress(Exception):
-                        cursor.execute(load.drop_sql)
-                        session.conn.commit()
-                raise
-            loaded, rejected = (int(row[0]), int(row[1])) if row else (0, 0)
-            return ["loaded", "rejected"], [(loaded, rejected)], False, ["int", "int"]
-        finally:
-            with contextlib.suppress(Exception):
                 cursor.close()
 
     def _abort(self, session: Session) -> None:

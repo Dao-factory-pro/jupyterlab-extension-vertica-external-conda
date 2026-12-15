@@ -34,9 +34,6 @@ import { confirmFullDialog } from './stats/StatsView';
 import { ObjectWidget, TabMode } from './object-tab';
 import { NAME_ACTIONS, NameAction, actionsFor } from './actions/names';
 import { capped } from './server-limits';
-import { FileDialog } from '@jupyterlab/filebrowser';
-import { loadFilter } from './load/form';
-import { openLoadDialog } from './load/dialog';
 import { PANEL_ID, VerticaPanel } from './panel';
 import { INodePath, TreeModel } from './tree/model';
 import { quoteIdent } from './quoting';
@@ -65,8 +62,7 @@ const MENU_RANK = {
   stats: 15,
   'sql-here': 16,
   'pin-schema': 17,
-  'refresh-schema': 18,
-  'load-file': 16.8
+  'refresh-schema': 18
 } as const;
 
 /** Separateurs du menu contextuel entre les themes. */
@@ -307,66 +303,6 @@ const plugin: JupyterFrontEndPlugin<void> = {
       command: REFRESH_SCHEMA_COMMAND,
       selector: '.jp-VerticaExplorer-row[data-node-type="schema"]',
       rank: MENU_RANK['refresh-schema']
-    });
-
-    // Chargement d'un fichier local dans un schema en ecriture (lot 31).
-    const LOAD_COMMAND = 'vertica-explorer:load-file';
-    const writableSchema = (args?: unknown) => {
-      const id =
-        (args as { nodeId?: string } | undefined)?.nodeId ?? model.selectedId;
-      const node = id ? model.nodes.get(id) : undefined;
-      return node?.type === 'schema' && node.access === 'write'
-        ? node
-        : undefined;
-    };
-    app.commands.addCommand(LOAD_COMMAND, {
-      label: () => labels.loadFileMenu,
-      describedBy: {
-        args: {
-          type: 'object',
-          properties: {
-            nodeId: {
-              type: 'string',
-              description:
-                'Identifiant du schéma en écriture (défaut : sélection)'
-            }
-          }
-        }
-      },
-      isEnabled: () => writableSchema() !== undefined && docManager !== null,
-      execute: async args => {
-        const node = writableSchema(args);
-        const schema = node?.path.schema;
-        if (!node || !schema || !docManager) {
-          return;
-        }
-        const chosen = await FileDialog.getOpenFiles({
-          manager: docManager,
-          title: labels.loadPickTitle,
-          defaultPath: fileBrowser?.model.path ?? '',
-          filter: loadFilter
-        });
-        const file = chosen.button.accept ? chosen.value?.[0] : undefined;
-        if (!file) {
-          return;
-        }
-        openLoadDialog({
-          api: httpApi,
-          connection: node.path.connection,
-          schema,
-          path: file.path,
-          onLoaded: () => void model.refreshSchema(schema)
-        });
-      }
-    });
-    palette?.addItem({
-      command: LOAD_COMMAND,
-      category: labels.paletteCategory
-    });
-    app.contextMenu.addItem({
-      command: LOAD_COMMAND,
-      selector: '.jp-VerticaExplorer-row[data-node-type="schema"]',
-      rank: MENU_RANK['load-file']
     });
 
     // Epingles (lot 3, EXG-L3-11) : menu contextuel et palette uniquement.
