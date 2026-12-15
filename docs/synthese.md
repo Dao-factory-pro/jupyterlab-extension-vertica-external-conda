@@ -114,6 +114,7 @@ citent, puis le code. Voir [AGENTS](../AGENTS.md) et la [stratégie de tests](03
 | 29 | Plafonds annoncés, réglages simplifiés, langue (D-124) | [lot 29](../specs/lot-29-plafonds-reglages.md) | livré ; à valider (B62) |
 | 30 | Aides refondues (D-125) | [lot 30](../specs/lot-30-aides-refondues.md) | livré ; à valider (B63) |
 | 31 | Charger un fichier local dans Vertica (D-126, retiré par D-131) | [lot 31](../specs/lot-31-chargement-fichiers.md) | abandonné (D-131) |
+| 32 | Grands schémas : arbre fluide, fenêtrage (D-132) | [lot 32](../specs/lot-32-grands-schemas.md) | livré ; à valider (B65) |
 
 « Validé » = joué sur un Vertica réel ou à l'écran par l'utilisateur. Le modèle d'une fiche : [modèle de lot](../specs/_modele-lot.md).
 

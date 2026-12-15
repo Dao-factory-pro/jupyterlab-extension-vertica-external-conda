@@ -1146,3 +1146,35 @@ describe('CA-L22-08 : état du ticket Kerberos sous la connexion', () => {
     model.dispose();
   });
 });
+
+describe('CA-L32-04 grand schéma (3500 vues)', () => {
+  it('ouvre, filtre et recalcule la vue aplatie en un temps borné', async () => {
+    const api = new FakeApi();
+    api.objects.public = Array.from({ length: 3500 }, (_, i) => ({
+      name: `vue_${i}`,
+      kind: 'view' as const,
+      comment: null
+    }));
+    const { model } = make(api, { pageSize: 500 });
+    await model.setConnection('prod');
+    let t = Date.now();
+    await model.loadAll('public');
+    await model.toggle('s:public');
+    const opened = Date.now() - t;
+    t = Date.now();
+    model.setFilter('vue_1');
+    const count = model.visibleNodes().length;
+    for (let i = 0; i < 20; i++) {
+      model.visibleNodes(); // memorisé : pas de recalcul sans changement
+    }
+    const filtered = Date.now() - t;
+    expect(count).toBeGreaterThan(1000);
+    expect(opened).toBeLessThan(3000);
+    expect(filtered).toBeLessThan(1000);
+    // la même instance est rendue tant que rien ne change
+    expect(model.visibleNodes()).toBe(model.visibleNodes());
+    const before = model.visibleNodes();
+    model.setFilter('vue_12');
+    expect(model.visibleNodes()).not.toBe(before); // un changement recalcule
+  });
+});

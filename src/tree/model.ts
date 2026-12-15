@@ -218,6 +218,12 @@ export class TreeModel extends Observable {
   private _epoch = 0;
   private _searchTimer: ReturnType<typeof setTimeout> | null = null;
   private _searchSeq = 0;
+  private _needleFor = '';
+  private _needleValue = '';
+  private _hitsFor: IColumnSearchItem[] | null = null;
+  private _hitsValue = new Set<string>();
+  private _visibleCache: { version: number; value: IVisibleNode[] } | null =
+    null;
 
   constructor(private _options: ITreeOptions) {
     super();
@@ -1362,7 +1368,7 @@ export class TreeModel extends Observable {
   // ------------------------------------------------------------------ vue aplatie
   /** Le noeud correspond-il au texte selon la portee cochee ? (EXG-L3-05) */
   private _matches(node: ITreeNode, ctx: string[] | null): boolean {
-    const needle = this.filterText.trim().toLowerCase();
+    const needle = this._needle();
     const hit = node.label.toLowerCase().includes(needle);
     switch (node.type) {
       case 'schema':
@@ -1386,12 +1392,31 @@ export class TreeModel extends Observable {
 
   /** Table ou vue contenant une colonne trouvee par le serveur (contexte de schema). */
   private _isColumnHit(node: ITreeNode): boolean {
-    return this.columnResults.some(
-      h =>
-        h.schema === node.path.schema &&
-        h.object === node.path.object &&
-        h.kind === node.path.kind
+    return this._columnHits().has(
+      `${node.path.schema}\u0000${node.path.kind}\u0000${node.path.object}`
     );
+  }
+
+  /** Texte cherche en minuscules (calcule une fois par calcul de la vue aplatie). */
+  private _needle(): string {
+    if (this._needleFor !== this.filterText) {
+      this._needleFor = this.filterText;
+      this._needleValue = this.filterText.trim().toLowerCase();
+    }
+    return this._needleValue;
+  }
+
+  /** Index des tables et vues ayant une colonne trouvee : O(1) par noeud (schemas de milliers de vues). */
+  private _columnHits(): Set<string> {
+    if (this._hitsFor !== this.columnResults) {
+      this._hitsFor = this.columnResults;
+      this._hitsValue = new Set(
+        this.columnResults.map(
+          h => `${h.schema}\u0000${h.kind}\u0000${h.object}`
+        )
+      );
+    }
+    return this._hitsValue;
   }
 
   private _hasMatch(node: ITreeNode, ctx: string[] | null): boolean {
@@ -1412,6 +1437,17 @@ export class TreeModel extends Observable {
    *   « Tables » ou « Vues » ne filtrent pas les colonnes (EXG-L3-05).
    */
   visibleNodes(): IVisibleNode[] {
+    // Memorise par version : le panneau, la navigation clavier et les actions le demandent
+    // plusieurs fois par changement, et un schema peut avoir des milliers de vues.
+    if (this._visibleCache?.version === this.version) {
+      return this._visibleCache.value;
+    }
+    const value = this._computeVisible();
+    this._visibleCache = { version: this.version, value };
+    return value;
+  }
+
+  private _computeVisible(): IVisibleNode[] {
     const filtering = this.filtering;
     const ctx = this.contextSchemas();
     const { tables, views, columns } = this.scope;

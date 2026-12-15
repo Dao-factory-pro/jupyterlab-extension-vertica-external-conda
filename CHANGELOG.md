@@ -3,6 +3,11 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.8.3 — 2026-12-15
+
+### Corrigé
+- **Grands schémas** (lot 32, D-132) : sur un schéma de plusieurs milliers de vues, l'ouverture ramait et la recherche figeait l'interface. L'arbre ne dessine plus que les lignes à l'écran (au-delà de 150 lignes) et la liste des lignes visibles est mémorisée ; clavier et accessibilité inchangés.
+
 ## 0.8.2 — 2026-12-15
 
 ### Retiré
