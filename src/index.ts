@@ -217,14 +217,6 @@ const plugin: JupyterFrontEndPlugin<void> = {
         Notification[kind](message, { autoClose: 2500 });
       },
       getDoubleClickAction: () => doubleClickAction,
-      insertInSql: text => {
-        const target = resolver.resolveSql();
-        if (!target) {
-          return false;
-        }
-        target.replaceSelection(text);
-        return true;
-      },
       openPreview: nodeId => {
         const node = model.nodes.get(nodeId);
         if (node) {

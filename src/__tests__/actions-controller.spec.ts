@@ -88,8 +88,6 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
   const copied: string[] = [];
   const notes: string[] = [];
   let action: 'insert' | 'copy' = 'insert';
-  const sqlInserted: string[] = [];
-  let sqlOpen = true;
   const previews: string[] = [];
   const full: IControllerDeps = {
     getTarget: () => ({
@@ -101,12 +99,6 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
     notify: (kind, message) => void notes.push(`${kind}:${message}`),
     getDoubleClickAction: () => action,
     openPreview: id => void previews.push(id),
-    insertInSql: t => {
-      if (sqlOpen) {
-        sqlInserted.push(t);
-      }
-      return sqlOpen;
-    },
     buildSelect: async () => 'SELECT\n    "id"\nFROM "public"."clients"',
     ...deps
   };
@@ -119,8 +111,6 @@ async function setup(deps: Partial<IControllerDeps> = {}) {
     copied,
     notes,
     previews,
-    sqlInserted,
-    setSql: (open: boolean) => (sqlOpen = open),
     setAction: (a: 'insert' | 'copy') => (action = a)
   };
 }
@@ -146,23 +136,11 @@ describe('CA-L4-05 CA-L4-06 insertion et double-clic', () => {
     expect(inserted).toEqual(['public.clients', 'nom']);
   });
 
-  it('CA-L26-03 : Alt + double-clic ouvre l’aperçu d’une table ; Ctrl + Alt l’insère dans l’éditeur SQL', async () => {
-    const { controller, inserted, previews, sqlInserted, setSql, notes } =
-      await setup();
+  it('CA-L26-03 : Alt + double-clic ouvre l’aperçu d’une table ; Ctrl + Alt n’insère plus dans l’éditeur SQL', async () => {
+    const { controller, inserted, previews } = await setup();
     await controller.doubleClick('o:public:table:clients', { alt: true });
     expect(previews).toEqual(['o:public:table:clients']);
-    await controller.doubleClick('o:public:table:clients', {
-      alt: true,
-      ctrl: true
-    });
-    expect(sqlInserted).toEqual(['public.clients']);
     expect(inserted).toEqual([]);
-    setSql(false);
-    await controller.doubleClick('o:public:table:clients', {
-      alt: true,
-      ctrl: true
-    });
-    expect(notes[notes.length - 1]).toContain('warning:');
     // Alt sur un schéma : simple insertion
     await controller.doubleClick('s:public', { alt: true });
     expect(inserted).toEqual(['public']);

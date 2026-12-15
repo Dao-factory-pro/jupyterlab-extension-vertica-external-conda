@@ -46,6 +46,34 @@ function parseHelp(body: string): IHelpContent {
   return content;
 }
 
+/**
+ * Met en forme une ligne d'aide : `**sujet**` en gras (ce sur quoi porte la ligne) et `code` en
+ * police de code ; le reste est du texte brut (jamais du HTML).
+ */
+export function formatHelpLine(line: string): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const pattern = /\*\*(.+?)\*\*|`([^`]+)`/g;
+  let last = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > last) {
+      parts.push(line.slice(last, match.index));
+    }
+    parts.push(
+      match[1] !== undefined ? (
+        <strong key={match.index}>{match[1]}</strong>
+      ) : (
+        <code key={match.index}>{match[2]}</code>
+      )
+    );
+    last = match.index + match[0].length;
+  }
+  if (last < line.length) {
+    parts.push(line.slice(last));
+  }
+  return parts;
+}
+
 function helpContent(topic: HelpTopic): IHelpContent {
   return parseHelp(TOPICS[topic]().body);
 }
@@ -60,7 +88,7 @@ function HelpBody(props: { content: IHelpContent }): JSX.Element {
         aria-label={labels.helpEssentials}
       >
         {content.essentials.map(item => (
-          <li key={item}>{item}</li>
+          <li key={item}>{formatHelpLine(item)}</li>
         ))}
       </ul>
       {content.sections.map((section, index) => (
@@ -71,7 +99,7 @@ function HelpBody(props: { content: IHelpContent }): JSX.Element {
           {section.heading !== '' && <summary>{section.heading}</summary>}
           <ul>
             {section.items.map(item => (
-              <li key={item}>{item}</li>
+              <li key={item}>{formatHelpLine(item)}</li>
             ))}
           </ul>
         </details>

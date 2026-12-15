@@ -322,8 +322,7 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
                 }}
                 onDoubleClick={e =>
                   model.doubleClick(node.id, {
-                    alt: e.altKey,
-                    ctrl: e.ctrlKey || e.metaKey
+                    alt: e.altKey
                   })
                 }
               >

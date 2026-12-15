@@ -37,6 +37,11 @@ describe('lot 29', () => {
   it('CA-L29-04 : le menu ⋯ propose les trois langues', () => {
     const src = read('src/panel.tsx');
     expect(src).toContain("['auto', labels.languageAuto]");
+    // D-133 : les trois choix sont dans un sous-menu « Langue », pas à plat dans le menu.
+    expect(src).toContain(
+      'label: labels.language,\n                      children:'
+    );
+    expect(src).toContain('jp-VerticaExplorer-submenu');
     expect(src).toContain("['fr', 'Français']");
     expect(src).toContain("['en', 'English']");
     expect(src).toContain('model.languageControl?.get() === value');
@@ -44,10 +49,35 @@ describe('lot 29', () => {
 
   it('CA-L30-02 : les aides citent raccourcis, plafonds et comptage', () => {
     const src = read('src/labels.ts');
-    expect(src).toContain('Alt + double-clic sur une table');
-    expect(src).toContain('Alt + double-click on a table');
+    expect(src).toContain('**Alt + double-clic** : ouvre l’aperçu');
+    expect(src).toContain('**Alt + double-click**: opens the preview');
+    // D-134 : plus de raccourci Ctrl + Alt + double-clic.
+    expect(src).not.toMatch(/Ctrl \+ Alt/);
     expect(src).toContain('100 000');
     expect(src).toContain('« Compter »');
     expect(src).toContain('“Count”');
+  });
+
+  it('CA-L30-03 : chaque ligne d’aide commence par son sujet en gras, rendu en puces', () => {
+    const src = read('src/labels.ts');
+    const bodies =
+      src.match(/help(?:Panel|Preview|Stats|Sql)Body: \[[\s\S]*?\]\.join/g) ??
+      [];
+    expect(bodies).toHaveLength(8);
+    for (const body of bodies) {
+      const lines = body.match(/^ {4}'.*'.?$/gm) ?? [];
+      for (const line of lines) {
+        const text = line.trim().replace(/^'/, '');
+        if (text.startsWith('## ')) {
+          continue;
+        }
+        expect(text).toMatch(/^(! )?\*\*[^*]+\*\*/);
+      }
+    }
+    const help = read('src/help.tsx');
+    expect(help).toContain('<strong');
+    expect(help).toContain('formatHelpLine(item)');
+    const css = read('style/base.css');
+    expect(css).toMatch(/helpEssentials \{[^}]*list-style: disc/);
   });
 });

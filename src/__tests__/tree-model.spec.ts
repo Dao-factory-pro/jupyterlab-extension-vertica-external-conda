@@ -740,6 +740,28 @@ describe('portée et contexte du filtre (lot 3, EXG-L3-05, 11 à 15)', () => {
     model.setPerimeter('all');
     expect(level1(model)).toEqual(['public', 'ventes', 'archives']);
   });
+  it('CA-L33-02 : le périmètre « schéma courant » suit le schéma sélectionné (D-136)', async () => {
+    const { model } = make(undefined, { searchDelayMs: 1e9 });
+    await model.setConnection('prod');
+    expect(model.currentSchema()).toBeNull();
+    model.setPerimeter('current'); // rien de sélectionné : refusé
+    expect(model.perimeter).toBe('all');
+    model.select('s:ventes');
+    expect(model.currentSchema()).toBe('ventes');
+    model.setPerimeter('current');
+    expect(model.perimeter).toBe('current');
+    expect(level1(model)).toEqual(['ventes']);
+    expect(model.contextSchemas()).toEqual(['ventes']);
+    model.select('s:public'); // la sélection change de schéma : le filtre suit
+    expect(level1(model)).toEqual(['public']);
+    expect(model.contextSchemas()).toEqual(['public']);
+    model.togglePin('public'); // une épingle ne crée pas de section dans ce périmètre
+    expect(model.visibleNodes().every(v => !v.section)).toBe(true);
+    model.select(null); // sélection effacée : le dernier schéma reste
+    expect(model.contextSchemas()).toEqual(['public']);
+    model.setPerimeter('all');
+    expect(level1(model)).toContain('ventes');
+  });
   it('CA-L3-25 : sans schéma modifiable (droits inconnus), le périmètre « écriture » est refusé', async () => {
     const { model } = make(undefined, { searchDelayMs: 1e9 });
     await model.setConnection('prod');

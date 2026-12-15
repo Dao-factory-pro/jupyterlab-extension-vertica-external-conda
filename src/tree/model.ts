@@ -31,10 +31,9 @@ export interface INodePath {
   column?: string;
 }
 
-/** Touches maintenues pendant un double-clic (Alt : aperçu ; Ctrl + Alt : éditeur SQL). */
+/** Touches maintenues pendant un double-clic (Alt : aperçu). */
 export interface IClickModifiers {
   alt?: boolean;
-  ctrl?: boolean;
 }
 
 export interface ITreeNode {
@@ -65,7 +64,7 @@ export interface IVisibleNode {
 }
 
 /** Perimetre du filtre : tous les schemas ou seulement les schemas epingles (EXG-L3-11). */
-export type Perimeter = 'all' | 'pinned' | 'write';
+export type Perimeter = 'all' | 'pinned' | 'write' | 'current';
 
 export interface ITreeOptions {
   api: IExplorerApi;
@@ -194,6 +193,8 @@ export class TreeModel extends Observable {
   pinned: string[] = [];
   /** Perimetre du filtre : tous les schemas ou les schemas epingles (EXG-L3-11). */
   perimeter: Perimeter = 'all';
+  /** Schema du dernier noeud selectionne (perimetre « schema courant », D-136). */
+  private _currentSchema: string | null = null;
   /** Connexions dont la boite d'authentification a deja ete ouverte automatiquement (E-07). */
   private readonly _autoAuth = new Set<string>();
   private _pins: Record<string, string[]> | null = null;
@@ -324,6 +325,7 @@ export class TreeModel extends Observable {
     this.selectedId = null;
     this.pinned = [];
     this.perimeter = 'all';
+    this._currentSchema = null;
     this.catalogDetails = {
       open: false,
       loading: false,
@@ -1112,8 +1114,28 @@ export class TreeModel extends Observable {
         ? 'pinned'
         : perimeter === 'write' && this.writableSchemas().length > 0
           ? 'write'
-          : 'all';
+          : perimeter === 'current' && this.currentSchema() !== null
+            ? 'current'
+            : 'all';
     this._refilter();
+  }
+
+  /** Schema du noeud selectionne (le dernier, si la selection a ete effacee), ou null (D-136). */
+  currentSchema(): string | null {
+    const schema = this._currentSchema;
+    return schema !== null && this.nodes.has(idSchema(schema)) ? schema : null;
+  }
+
+  /** Retient le schema d'un noeud selectionne ; le filtre « schema courant » le suit. */
+  private _trackCurrent(id: string | null): void {
+    const schema = id ? this.nodes.get(id)?.path.schema : undefined;
+    if (!schema || schema === this._currentSchema) {
+      return;
+    }
+    this._currentSchema = schema;
+    if (this.perimeter === 'current') {
+      this._refilter();
+    }
   }
 
   /** Schemas epingles, dans l'ordre de la liste. */
@@ -1136,6 +1158,10 @@ export class TreeModel extends Observable {
   contextSchemas(): string[] | null {
     if (this.perimeter === 'pinned') {
       return this.pinnedSchemas();
+    }
+    if (this.perimeter === 'current') {
+      const schema = this.currentSchema();
+      return schema === null ? null : [schema];
     }
     return this.perimeter === 'write' ? this.writableSchemas() : null;
   }
@@ -1362,6 +1388,7 @@ export class TreeModel extends Observable {
       }
     }
     this.selectedId = target;
+    this._trackCurrent(target);
     this._emit();
   }
 
@@ -1487,14 +1514,17 @@ export class TreeModel extends Observable {
         }
       }
     };
+    const current = this.perimeter === 'current' ? this.currentSchema() : null;
     const roots =
       this.perimeter === 'write'
         ? this.writableSchemas().map(idSchema)
-        : this.rootChildren;
+        : current !== null
+          ? [idSchema(current)]
+          : this.rootChildren;
     const pinned = this.pinnedSchemas()
       .map(idSchema)
       .filter(id => roots.includes(id));
-    if (pinned.length === 0) {
+    if (pinned.length === 0 || current !== null) {
       walk(roots, 1);
     } else {
       walk(pinned, 1, 'pinned');
@@ -1516,6 +1546,7 @@ export class TreeModel extends Observable {
   select(id: string | null): void {
     this.selectedId = id;
     this.selectedIds = id ? [id] : [];
+    this._trackCurrent(id);
     this._emit();
   }
 

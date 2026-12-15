@@ -30,8 +30,6 @@ export interface IControllerDeps {
   getDoubleClickAction(): 'insert' | 'copy';
   /** Ouvre l'apercu d'une table ou vue (Alt + double-clic, EXG-L26-03). */
   openPreview?(nodeId: string): void;
-  /** Insere dans une fenetre SQL de l'extension ; false s'il n'y en a aucune (EXG-L26-03). */
-  insertInSql?(text: string): boolean;
   /** SELECT genere par le backend (lot 5). */
   buildSelect(
     connection: string,
@@ -178,26 +176,14 @@ export class ActionsController {
 
   /**
    * Double-clic : insere (ou copie) le nom, comme pour un schema ou une colonne (EXG-L26-02).
-   * Sur une table ou une vue, Alt ouvre l'apercu et Ctrl + Alt insere dans l'editeur SQL (EXG-L26-03).
+   * Sur une table ou une vue, Alt ouvre l'apercu (EXG-L26-03).
    */
   async doubleClick(
     nodeId: string,
-    mods: { alt?: boolean; ctrl?: boolean } = {}
+    mods: { alt?: boolean } = {}
   ): Promise<void> {
     const node = this._model.nodes.get(nodeId);
     if (node && mods.alt && (node.type === 'table' || node.type === 'view')) {
-      if (mods.ctrl) {
-        const text = this.textFor('insert-name', nodeId);
-        if (text !== null && this._deps.insertInSql?.(text)) {
-          this._deps.notify(
-            'info',
-            `${labels.notifyInsertedSql} : ${preview(text)}`
-          );
-        } else {
-          this._deps.notify('warning', labels.notifyNoSql);
-        }
-        return;
-      }
       if (this._deps.openPreview) {
         this._deps.openPreview(nodeId);
         return;

@@ -181,7 +181,7 @@ describe('CA-L0-15 aides par écran', () => {
     setLanguage('en');
     expect(labels.helpClose).toBe('Close');
     expect(labels.helpPanelBody.split('\n')[0]).toMatch(
-      /^! Double-click: inserts the name/
+      /^! \*\*Double-click\*\*: inserts the name/
     );
   });
 });

@@ -496,19 +496,6 @@ button.jp-mod-styled.jp-VerticaExplorer-btn {
   font-variant-numeric: tabular-nums;
 }
 
-.jp-VerticaExplorer-contextRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.jp-VerticaExplorer-contextRow .jp-VerticaExplorer-field {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
 /* Mise en evidence des statistiques (EXG-L7-12) : variables de theme uniquement. */
 .jp-VerticaExplorer-statsTable td.jp-mod-null-none,
 .jp-VerticaExplorer-swatch.jp-mod-null-none {
@@ -801,9 +788,27 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 }
 
 /* Perimetre du filtre et schemas epingles (EXG-L3-11) */
-.jp-VerticaExplorer-schemaScope {
-  max-width: 55%;
-  font-size: var(--jp-ui-font-size0);
+/* Filtres : « Filtrer sur » et « Chercher » ont la meme presentation, libelle a gauche (D-136). */
+.jp-VerticaExplorer-filterRows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.jp-VerticaExplorer-filterRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jp-VerticaExplorer-filterRow .jp-VerticaExplorer-fieldLabel {
+  flex: 0 0 5.5em;
+}
+
+.jp-VerticaExplorer-filterRow .jp-VerticaExplorer-select {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .jp-VerticaExplorer-sectionHeading {
@@ -1048,16 +1053,6 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   color: var(--jp-ui-font-color2);
 }
 
-.jp-VerticaExplorer-catalog-busy::before {
-  content: '';
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  margin-right: 6px;
-  border-radius: 50%;
-  background: var(--jp-brand-color1);
-}
-
 .jp-VerticaExplorer-catalog-error {
   color: var(--jp-error-color1);
 }
@@ -1072,8 +1067,7 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   color: var(--jp-ui-font-color2);
 }
 
-.jp-VerticaExplorer-ticket::before {
-  content: '';
+.jp-VerticaExplorer-ticketDot {
   flex: none;
   width: 8px;
   height: 8px;
@@ -1081,21 +1075,22 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   background: var(--jp-success-color1);
 }
 
-.jp-VerticaExplorer-ticket-dot {
-  margin: 2px 8px 0;
-  min-height: 8px;
+.jp-VerticaExplorer-ticketDot.jp-VerticaExplorer-ticket-warn {
+  background: var(--jp-warn-color1);
 }
 
-.jp-VerticaExplorer-ticket-warn::before {
-  background: var(--jp-warn-color1);
+.jp-VerticaExplorer-ticketDot.jp-VerticaExplorer-ticket-error {
+  background: var(--jp-error-color1);
+}
+
+.jp-VerticaExplorer-connectionRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .jp-VerticaExplorer-ticket-error {
   color: var(--jp-error-color1);
-}
-
-.jp-VerticaExplorer-ticket-error::before {
-  background: var(--jp-error-color1);
 }
 
 /* Aides (P-16) : l'essentiel en tête, puis des sections repliables. Couleurs : thème uniquement. */
@@ -1107,16 +1102,32 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 
 .jp-VerticaExplorer-helpEssentials {
   margin: 0 0 12px;
-  padding: 8px 12px 8px 14px;
-  list-style: none;
+  padding: 8px 12px 8px 30px;
+  list-style: disc;
   border-left: 3px solid var(--jp-brand-color1);
   background: var(--jp-layout-color2);
   border-radius: 4px;
 }
 
 .jp-VerticaExplorer-helpEssentials li {
-  margin: 4px 0;
+  margin: 6px 0;
+}
+
+.jp-VerticaExplorer-helpEssentials li::marker {
+  color: var(--jp-brand-color1);
+}
+
+.jp-VerticaExplorer-help strong {
   font-weight: 600;
+  color: var(--jp-ui-font-color0);
+}
+
+.jp-VerticaExplorer-help code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: var(--jp-layout-color3);
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
 }
 
 .jp-VerticaExplorer-helpSection {
@@ -1132,6 +1143,7 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
 .jp-VerticaExplorer-helpSection ul {
   margin: 4px 0 4px 18px;
   padding: 0;
+  list-style: disc;
 }
 
 .jp-VerticaExplorer-helpSection li {
@@ -1178,4 +1190,32 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   text-decoration: underline;
   cursor: pointer;
   color: var(--jp-content-link-color);
+}
+
+/* Sous-menu « Langue » du menu ⋯ : choix en retrait sous l'entrée. */
+.jp-VerticaExplorer-submenu {
+  display: flex;
+  flex-direction: column;
+  padding-left: 14px;
+  border-left: 2px solid var(--jp-border-color2);
+  margin-left: 6px;
+}
+
+/* Ligne courte du catalogue : mot + icone d'etat + heure, cliquable (D-136). */
+.jp-VerticaExplorer-catalogBtn {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jp-VerticaExplorer-catalogBtn:hover {
+  text-decoration: underline;
+}
+
+.jp-VerticaExplorer-catalogBtn:focus-visible {
+  outline: 1px solid var(--jp-brand-color1);
+  outline-offset: 2px;
 }

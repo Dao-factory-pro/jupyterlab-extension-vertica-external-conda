@@ -20,19 +20,23 @@ import { TreeView } from './tree/TreeView';
 export const PANEL_ID = 'vertica-explorer:panel';
 
 /** Petit menu « ⋯ » de l'en-tete : actions de connexion, loin des icones d'usage courant (C3). */
-function MoreMenu(props: {
-  items: {
-    label: string;
-    title?: string;
-    disabled?: boolean;
-    checked?: boolean;
-    onSelect(): void;
-  }[];
-}): JSX.Element {
+interface IMenuItem {
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  checked?: boolean;
+  onSelect?(): void;
+  /** Sous-menu : l'entree l'ouvre au lieu d'agir (ex. « Langue » et ses trois choix). */
+  children?: IMenuItem[];
+}
+
+function MoreMenu(props: { items: IMenuItem[] }): JSX.Element {
   const [open, setOpen] = React.useState(false);
+  const [sub, setSub] = React.useState<string | null>(null);
   const host = React.useRef<HTMLSpanElement>(null);
   React.useEffect(() => {
     if (!open) {
+      setSub(null);
       return;
     }
     const outside = (event: MouseEvent): void => {
@@ -67,25 +71,56 @@ function MoreMenu(props: {
       </button>
       {open && (
         <div className="jp-VerticaExplorer-menu" role="menu">
-          {props.items.map(item => (
-            <button
-              key={item.label}
-              type="button"
-              role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-              aria-checked={item.checked}
-              disabled={item.disabled}
-              className="jp-VerticaExplorer-menuItem"
-              title={item.title}
-              onClick={() => {
-                setOpen(false);
-                item.onSelect();
-              }}
-            >
-              {item.checked === undefined
-                ? item.label
-                : `${item.checked ? '● ' : '○ '}${item.label}`}
-            </button>
-          ))}
+          {props.items.map(item => {
+            const entry = (it: IMenuItem): JSX.Element => (
+              <button
+                key={it.label}
+                type="button"
+                role={it.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                aria-checked={it.checked}
+                disabled={it.disabled}
+                className="jp-VerticaExplorer-menuItem"
+                title={it.title}
+                onClick={() => {
+                  setOpen(false);
+                  it.onSelect?.();
+                }}
+              >
+                {it.checked === undefined
+                  ? it.label
+                  : `${it.checked ? '● ' : '○ '}${it.label}`}
+              </button>
+            );
+            if (!item.children) {
+              return entry(item);
+            }
+            const expanded = sub === item.label;
+            return (
+              <React.Fragment key={item.label}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={expanded}
+                  disabled={item.disabled}
+                  className="jp-VerticaExplorer-menuItem"
+                  title={item.title}
+                  onClick={() => setSub(expanded ? null : item.label)}
+                >
+                  {`${item.label} ${expanded ? '▾' : '▸'}`}
+                </button>
+                {expanded && (
+                  <div
+                    className="jp-VerticaExplorer-submenu"
+                    role="menu"
+                    aria-label={item.label}
+                  >
+                    {item.children.map(entry)}
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
         </div>
       )}
     </span>
@@ -146,17 +181,22 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
                 onSelect: () => void model.reconnect(null)
               },
               ...(model.languageControl
-                ? (
-                    [
-                      ['auto', labels.languageAuto],
-                      ['fr', 'Français'],
-                      ['en', 'English']
-                    ] as const
-                  ).map(([value, label]) => ({
-                    label: `${labels.language} : ${label}`,
-                    checked: model.languageControl?.get() === value,
-                    onSelect: () => model.languageControl?.set(value)
-                  }))
+                ? [
+                    {
+                      label: labels.language,
+                      children: (
+                        [
+                          ['auto', labels.languageAuto],
+                          ['fr', 'Français'],
+                          ['en', 'English']
+                        ] as const
+                      ).map(([value, label]) => ({
+                        label,
+                        checked: model.languageControl?.get() === value,
+                        onSelect: () => model.languageControl?.set(value)
+                      }))
+                    }
+                  ]
                 : [])
             ]}
           />
@@ -168,19 +208,22 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
           <span className="jp-VerticaExplorer-fieldLabel">
             {labels.connectionLabel}
           </span>
-          <select
-            className="jp-VerticaExplorer-select"
-            value={model.connection}
-            aria-label={labels.connectionLabel}
-            onChange={e => void model.setConnection(e.target.value)}
-          >
-            <option value="">{labels.connectionPlaceholder}</option>
-            {model.connections.map(name => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
+          <span className="jp-VerticaExplorer-connectionRow">
+            <select
+              className="jp-VerticaExplorer-select"
+              value={model.connection}
+              aria-label={labels.connectionLabel}
+              onChange={e => void model.setConnection(e.target.value)}
+            >
+              <option value="">{labels.connectionPlaceholder}</option>
+              {model.connections.map(name => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            {hasConnection && <TicketDot model={model} />}
+          </span>
         </label>
       </div>
 
@@ -248,7 +291,27 @@ function highlight(text: string, needle: string): React.ReactNode {
 }
 
 /**
- * Etat du ticket Kerberos, sous la connexion (lot 22) : valide, expire bientôt, absent ou non
+ * Pastille du ticket Kerberos, a cote de la connexion (D-135) : elle ne se melange plus a l'etat du
+ * catalogue. Vert : ticket sain (duree restante au survol) ; orange ou rouge : voir la ligne dessous.
+ */
+function TicketDot(props: { model: TreeModel }): JSX.Element {
+  const view = ticketViewOfStatus(props.model.ticket);
+  if (view === null) {
+    return <></>;
+  }
+  const text = ticketNeedsSignIn(view) ? ticketText(view) : ticketHover(view);
+  return (
+    <span
+      className={`jp-VerticaExplorer-ticketDot jp-VerticaExplorer-ticket-${ticketTone(view)}`}
+      role="img"
+      title={text}
+      aria-label={text}
+    />
+  );
+}
+
+/**
+ * Message du ticket Kerberos, sous la connexion (lot 22) : valide, expire bientôt, absent ou non
  * renouvelable, avec « Se connecter ». Rien n'est affiché sans Kerberos ni login connu.
  */
 function TicketLine(props: { model: TreeModel }): JSX.Element {
@@ -258,15 +321,8 @@ function TicketLine(props: { model: TreeModel }): JSX.Element {
     return <></>;
   }
   if (!ticketNeedsSignIn(view)) {
-    // Ticket sain : un simple point, la durée de validité est au survol (D-120).
-    return (
-      <div
-        className="jp-VerticaExplorer-ticket jp-VerticaExplorer-ticket-dot"
-        role="status"
-        title={ticketHover(view)}
-        aria-label={ticketHover(view)}
-      />
-    );
+    // Ticket sain : rien sous la connexion, la pastille a cote suffit (D-120, D-135).
+    return <></>;
   }
   return (
     <div
@@ -297,29 +353,42 @@ function CatalogLine(props: { model: TreeModel }): JSX.Element {
   const status = model.catalogStatus;
   const failed =
     model.catalogStatusError !== null || status?.status === 'error';
-  let text = '';
+  // Ligne courte (D-136) : « Catalogue » + une icone d'etat + l'heure de chargement ; la phrase
+  // complete est au survol et pour les lecteurs d'ecran.
+  let icon = '';
+  let full = '';
   let tone = 'ok';
+  let time = '';
   if (failed) {
-    text = labels.catalogError;
+    icon = '⚠';
+    full = labels.catalogError;
     tone = 'error';
   } else if (status) {
     if (status.status === 'absent') {
-      text = labels.catalogAbsent;
+      icon = '○';
+      full = labels.catalogAbsent;
     } else if (status.status === 'loading') {
-      text = labels.catalogLoading;
+      icon = '⟳';
+      full = labels.catalogLoading;
       tone = 'busy';
     } else if (status.status === 'objects') {
-      text = labels.catalogObjects;
+      icon = '⟳';
+      full = labels.catalogObjects;
       tone = 'busy';
     } else {
-      const when =
-        status.loadedAt !== null
-          ? `${labels.catalogUpdated} ${new Date(status.loadedAt * 1000).toLocaleTimeString()}`
-          : '';
-      text = `${labels.catalogReady} · ${when}`;
+      icon = '✓';
+      full = labels.catalogReady;
+      if (status.loadedAt !== null) {
+        const at = new Date(status.loadedAt * 1000);
+        time = at.toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        full = `${full} · ${labels.catalogUpdated} ${at.toLocaleTimeString()}`;
+      }
     }
   }
-  if (text === '') {
+  if (icon === '') {
     return <></>;
   }
   return (
@@ -328,7 +397,15 @@ function CatalogLine(props: { model: TreeModel }): JSX.Element {
       role="status"
       aria-live="polite"
     >
-      {text}
+      <button
+        type="button"
+        className="jp-VerticaExplorer-catalogBtn"
+        title={`${full} — ${labels.catalogDetailsMenu}`}
+        aria-label={full}
+        onClick={() => void model.openCatalogDetails()}
+      >
+        {`${labels.catalogShort} ${icon}${time === '' ? '' : ` ${time}`}`}
+      </button>
     </div>
   );
 }
@@ -453,36 +530,45 @@ function Search(props: { model: TreeModel }): JSX.Element {
           }}
         />
       </div>
-      <div className="jp-VerticaExplorer-contextRow">
-        <div className="jp-VerticaExplorer-field">
+      <div className="jp-VerticaExplorer-filterRows">
+        <label className="jp-VerticaExplorer-filterRow">
           <span className="jp-VerticaExplorer-fieldLabel">
-            {labels.scopeLabel}{' '}
-            <select
-              className="jp-VerticaExplorer-schemaScope"
-              aria-label={labels.filterPerimeterLabel}
-              title={labels.filterPerimeterHint}
-              value={model.perimeter}
-              disabled={
-                model.pinned.length === 0 &&
-                model.writableSchemas().length === 0
-              }
-              onChange={e => model.setPerimeter(e.target.value as Perimeter)}
-            >
-              <option value="all">{labels.filterAllSchemas}</option>
-              <option value="pinned">
-                {`${labels.filterPinnedSchemas} (${model.pinned.length})`}
-              </option>
-              <option
-                value="write"
-                disabled={model.writableSchemas().length === 0}
-              >
-                {`${labels.filterWritableSchemas} (${model.writableSchemas().length})`}
-              </option>
-            </select>
+            {labels.scopeLabel}
           </span>
           <select
             className="jp-VerticaExplorer-select"
-            aria-label={labels.scopeLabel}
+            title={labels.filterPerimeterHint}
+            value={model.perimeter}
+            disabled={
+              model.pinned.length === 0 &&
+              model.writableSchemas().length === 0 &&
+              model.currentSchema() === null
+            }
+            onChange={e => model.setPerimeter(e.target.value as Perimeter)}
+          >
+            <option value="all">{labels.filterAllSchemas}</option>
+            <option value="current" disabled={model.currentSchema() === null}>
+              {model.currentSchema() === null
+                ? labels.filterCurrentSchema
+                : `${labels.filterCurrentSchema} (${model.currentSchema()})`}
+            </option>
+            <option value="pinned">
+              {`${labels.filterPinnedSchemas} (${model.pinned.length})`}
+            </option>
+            <option
+              value="write"
+              disabled={model.writableSchemas().length === 0}
+            >
+              {`${labels.filterWritableSchemas} (${model.writableSchemas().length})`}
+            </option>
+          </select>
+        </label>
+        <label className="jp-VerticaExplorer-filterRow">
+          <span className="jp-VerticaExplorer-fieldLabel">
+            {labels.scopeKindLabel}
+          </span>
+          <select
+            className="jp-VerticaExplorer-select"
             value={model.scopeKind}
             onChange={e => model.setScopeKind(e.target.value as ScopeKind)}
           >
@@ -492,7 +578,7 @@ function Search(props: { model: TreeModel }): JSX.Element {
               </option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
       {model.loadingAll && (
         <div className="jp-VerticaExplorer-status" role="status">

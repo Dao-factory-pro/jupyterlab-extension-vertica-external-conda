@@ -14,7 +14,7 @@
 - **EXG-L29-03** — Les descriptions des réglages de plafond disent que le serveur applique le sien et donnent les valeurs par défaut.
 - **EXG-L29-04** — Le fichier CSV est toujours en UTF-8 **sans BOM** : réglage `csvBom`, case de la boîte et option de `buildCsv` supprimés.
 - **EXG-L29-05** — Le réglage `selectInsertTemplate` est supprimé : le SELECT généré est inséré tel quel (la magic SQL a son entrée de menu, lot 28).
-- **EXG-L29-06** — Le menu « ⋯ » du panneau propose la **langue** (Auto, Français, English), qui écrit le réglage utilisateur `language` ; il reste
+- **EXG-L29-06** — Le menu « ⋯ » du panneau propose un sous-menu **« Langue »** (Auto, Français, English ; D-133), qui écrit le réglage utilisateur `language` ; il reste
   ouvrable sans connexion (ses entrées de connexion sont alors grisées).
 
 ## Critères d'acceptation
@@ -22,4 +22,4 @@
 - **CA-L29-01** — `/health` annonce les plafonds ; `capped` retient le plus bas (EXG-L29-01).
 - **CA-L29-02** — Valeurs par défaut du serveur et du schéma des réglages (EXG-L29-02, 03).
 - **CA-L29-03** — `buildCsv` ne produit jamais de BOM et le schéma n'a plus `csvBom` ni `selectInsertTemplate` (EXG-L29-04, 05).
-- **CA-L29-04** — Le menu « ⋯ » contient les trois langues et marque le choix courant (EXG-L29-06).
+- **CA-L29-04** — Le menu « ⋯ » contient un sous-menu « Langue » avec les trois choix et marque le choix courant (EXG-L29-06).

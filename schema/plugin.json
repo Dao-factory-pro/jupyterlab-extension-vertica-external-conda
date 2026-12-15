@@ -19,7 +19,7 @@
     "doubleClickAction": {
       "type": "string",
       "title": "Action du double-clic",
-      "description": "Schéma, table, vue ou colonne : insère son nom (une table donne schéma.table). Alt + double-clic sur une table ouvre l'aperçu ; Ctrl + Alt + double-clic l'insère dans l'éditeur SQL.",
+      "description": "Schéma, table, vue ou colonne : insère son nom (une table donne schéma.table). Alt + double-clic sur une table ouvre l'aperçu.",
       "oneOf": [
         { "const": "insert", "title": "Insérer dans la cellule" },
         { "const": "copy", "title": "Copier dans le presse-papiers" }

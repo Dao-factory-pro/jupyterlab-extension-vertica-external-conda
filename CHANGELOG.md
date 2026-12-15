@@ -3,6 +3,18 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.8.4 — 2026-12-15
+
+### Modifié
+- **Filtres du panneau** (lot 33, D-136) : « Filtrer sur » et « Chercher » ont la même présentation ; nouveau périmètre **« Schéma courant »**, qui suit le schéma sélectionné et limite aussi la recherche serveur.
+- **Statut du catalogue** (D-136) : ligne courte « Catalogue ✓ 14:32 » (icône d'état et heure), phrase complète au survol, clic = état détaillé.
+- **Pastille Kerberos** (D-135) : à droite du sélecteur de connexion, séparée du statut du catalogue.
+- **Langue** (D-133) : les trois choix sont dans un sous-menu « Langue » du menu ⋯.
+- **Aides** (D-134) : chaque ligne commence par son sujet en gras et s'affiche en puces.
+
+### Retiré
+- Le raccourci **Ctrl (Cmd) + Alt + double-clic** (insertion dans l'éditeur SQL) ; Alt + double-clic (aperçu) reste (D-134).
+
 ## 0.8.3 — 2026-12-15
 
 ### Corrigé

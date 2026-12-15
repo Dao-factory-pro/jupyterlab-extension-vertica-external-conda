@@ -96,19 +96,4 @@ export class TargetResolver {
     }
     return null;
   }
-
-  /** Fenêtre SQL cible : la fenêtre active si c'en est une, sinon la dernière ouverte (EXG-L26-03). */
-  resolveSql(): IInsertTarget | null {
-    const current = this._shell.currentWidget;
-    let last: (Widget & ISqlInsertable) | null = null;
-    for (const sql of this._sqlWindows()) {
-      if (sql === current) {
-        return sqlTarget(sql, sql);
-      }
-      if (!sql.isDisposed) {
-        last = sql;
-      }
-    }
-    return last ? sqlTarget(last, last) : null;
-  }
 }

@@ -106,7 +106,7 @@ Codes communs : `CONNECTION_NOT_FOUND` (404), `AUTH_FAILED` (401, déclenche la 
 |---|---|---|
 | `defaultConnection` | vide | Connexion proposée au démarrage |
 | `pageSize` | 200 | Taille d'une page de l'arbre |
-| `doubleClickAction` | `insert` | `insert` ou `copy` (Alt + double-clic : aperçu ; Ctrl + Alt + double-clic : éditeur SQL, lot 26) |
+| `doubleClickAction` | `insert` | `insert` ou `copy` (Alt + double-clic : aperçu, lot 26) |
 | `selectDefaultLimit` | 100 | `LIMIT` du `SELECT` généré |
 | `previewDefaultRows` | 1000 | Lignes de l'aperçu |
 | `language` | `auto` | Langue de l'interface : `auto`, `fr` ou `en` |
