@@ -102,3 +102,11 @@ async def test_CA_L0_11_l_api_repond_dans_la_langue_demandee(jp_fetch, api):
     assert en["detail"] == fr["detail"]  # le detail technique n'est jamais traduit
     still_fr = await _error(jp_fetch, {LANGUAGE_HEADER: "fr"})
     assert still_fr["message"] == fr["message"]
+
+
+def test_D138_allemand_espagnol_italien_retombent_sur_l_anglais():
+    message = "Instruction exécutée."
+    for language in ("de", "es", "it"):
+        assert translate(message, language) == "Statement executed."
+    assert translate(message, "fr") == message
+    assert translate(message, None) == message

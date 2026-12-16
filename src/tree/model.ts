@@ -209,6 +209,8 @@ export class TreeModel extends Observable {
     get(): string;
     set(value: string): void;
   } | null = null;
+  /** Ouvre le chargement d'un fichier CSV (menu ⋯, lot 31) ; null si indisponible. */
+  loadFileControl: (() => void) | null = null;
   /** Texte déposé par un glisser-déposer depuis un nœud (fourni par le contrôleur d'actions, lot 26). */
   dragText: ((nodeId: string) => string | null) | null = null;
   private _doubleClicked = new Set<
@@ -1152,6 +1154,21 @@ export class TreeModel extends Observable {
       .map(id => this.nodes.get(id))
       .filter((n): n is ITreeNode => !!n && n.access === 'write')
       .map(n => n.label);
+  }
+
+  /** Schemas proposes pour un chargement de fichier : ecriture (ou droits inconnus), epingles d'abord. */
+  loadTargetSchemas(): string[] {
+    const ok = this.rootChildren
+      .map(id => this.nodes.get(id))
+      .filter(
+        (n): n is ITreeNode =>
+          !!n && (n.access === 'write' || n.access === undefined)
+      )
+      .map(n => n.label);
+    return [
+      ...ok.filter(n => this.isPinned(n)),
+      ...ok.filter(n => !this.isPinned(n))
+    ];
   }
 
   /** Schemas du perimetre quand il est limite (epingles ou ecriture), sinon null (EXG-L3-11, E-06). */

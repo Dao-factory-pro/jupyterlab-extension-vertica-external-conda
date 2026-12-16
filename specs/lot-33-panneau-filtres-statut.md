@@ -10,7 +10,7 @@
 - **EXG-L33-01** — La **pastille Kerberos** est à droite du sélecteur de connexion (vert : sain, durée restante au survol ; orange ou rouge : voir le message) ; sous la connexion il ne reste que le message avec « Se connecter » quand le ticket est absent, expiré ou proche de l'expiration.
 - **EXG-L33-02** — Les deux listes de filtre ont la **même présentation** : libellé à gauche, liste à droite, même largeur. « **Filtrer sur** » choisit les schémas, « **Chercher** » choisit le type (Tout, Table, Vue, Schéma, Colonne).
 - **EXG-L33-03** — Nouveau périmètre « **Schéma courant (nom)** » dans « Filtrer sur » : le schéma du nœud sélectionné (le dernier schéma retenu si la sélection est effacée). Il **suit** la sélection tant qu'il est choisi, limite l'arbre et la recherche serveur à ce schéma, et n'ajoute pas de section « Épinglés ». Grisé tant qu'aucun schéma n'a été sélectionné.
-- **EXG-L33-04** — La ligne d'état du catalogue est **courte** : « Catalogue » + une icône d'état (✓ à jour, ⟳ chargement, ○ non chargé, ⚠ erreur) + l'heure de chargement (HH:MM) quand elle est connue. La phrase complète est au survol et dans `aria-label` ; un clic ouvre l'état détaillé du catalogue.
+- **EXG-L33-04** — La ligne d'état du catalogue est **courte** : « Catalogue » + une icône d'état (✓ à jour, ◐ schémas, tables et vues chargés, colonnes en arrière-plan, ⟳ chargement, ○ non chargé, ⚠ erreur) + l'heure de chargement (HH:MM) quand elle est connue. La phrase complète est au survol et dans `aria-label` ; un clic ouvre l'état détaillé du catalogue.
 
 ## Critères d'acceptation
 

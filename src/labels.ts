@@ -3,6 +3,10 @@
  * `labels` renvoie la langue active (`setLanguage`) : lire `labels.x` au moment de l'affichage,
  * jamais a l'import du module.
  */
+
+import { DE } from './labels.de';
+import { ES } from './labels.es';
+import { IT } from './labels.it';
 const FR = {
   panelTitle: 'Vertica',
   panelCaption: 'Explorateur Vertica',
@@ -33,7 +37,7 @@ const FR = {
   catalogAbsent: 'Catalogue non chargé : il se charge à la première ouverture.',
   catalogLoading: 'Catalogue en cours de chargement…',
   catalogObjects:
-    'Schémas et tables chargés ; colonnes du schéma ouvert en cours de chargement…',
+    'Schémas, tables et vues chargés ; les colonnes se chargent en arrière-plan.',
   catalogReady: 'Catalogue à jour',
   catalogError: 'Erreur de chargement du catalogue',
   catalogUpdated: 'chargé à',
@@ -70,6 +74,48 @@ const FR = {
     'Ticket Kerberos non renouvelable : connectez-vous à nouveau',
   ticketSignIn: 'Se connecter',
   retry: 'Réessayer',
+  loadFileMenu: 'Charger un fichier CSV…',
+  loadFileHint:
+    'Charge un fichier CSV (éventuellement compressé) dans une table d’un schéma en écriture',
+  loadSchema: 'Schéma',
+  loadPickTitle: 'Choisir le fichier à charger (CSV, CSV compressé)',
+  loadTitle: 'Charger un fichier',
+  loadAnalyzing: 'Analyse du fichier…',
+  loadRunning: 'Chargement en cours… (annulable : rien ne sera enregistré)',
+  loadDone:
+    '{loaded} ligne(s) chargée(s), {rejected} rejetée(s), dans {table}.',
+  loadRejectedNote:
+    'Des lignes ont été rejetées (valeur de mauvais type, colonnes en trop ou en moins) : vérifiez les types et le séparateur, ou le fichier.',
+  loadConfirm:
+    'Ce chargement modifie la base : le fichier {file} ({size}) sera chargé dans {table}. Le SQL exécuté est ci-dessous.',
+  loadBack: 'Retour',
+  loadConfirmButton: 'Confirmer le chargement',
+  loadReview: 'Charger…',
+  loadTarget: 'Table cible',
+  loadModeCreate: 'Nouvelle table',
+  loadModeAppend: 'Table existante (ajouter les lignes)',
+  loadTableName: 'Nom de la table',
+  loadColumnName: 'Nom de la colonne',
+  loadColumnType: 'Type de la colonne',
+  loadHeader: 'La première ligne est un en-tête',
+  loadNull: 'Valeur NULL',
+  loadRejectMax: 'Lignes rejetées tolérées',
+  loadRejectHint:
+    'Au-delà, le chargement échoue et tout est annulé ; 0 : la première erreur arrête le chargement.',
+  loadMappingError:
+    'Le fichier a {file} colonne(s), la table en a {table} : les colonnes sont appariées par position, il en faut autant.',
+  loadWarnRagged: 'Des lignes n’ont pas le même nombre de colonnes.',
+  loadWarnBom:
+    'Marque BOM détectée au début du fichier (ignorée dans l’aperçu).',
+  loadWarnPartial:
+    'Types devinés sur le début du fichier seulement : vérifiez-les.',
+  loadWarnEmpty: 'Colonne vide dans l’échantillon : type texte par défaut',
+  loadWarnWide: 'Nombre trop large pour un type numérique : texte proposé',
+  loadDelimComma: 'Virgule ( , )',
+  loadDelimSemicolon: 'Point-virgule ( ; )',
+  loadDelimTab: 'Tabulation',
+  loadDelimPipe: 'Barre verticale ( | )',
+  loadDelimColon: 'Deux-points ( : )',
   errorDetails: 'Détails techniques',
   loadMore: 'Charger plus',
 
@@ -311,6 +357,13 @@ const FR = {
   infoCreated: 'Créé le',
   infoRows: 'Lignes disponibles',
   infoEstimating: 'Comptage…',
+  viewCode: 'Code',
+  viewCodeHide: 'Masquer le code',
+  viewCodeHint: 'Affiche la requête (DDL) qui définit la vue',
+  viewCodeCopy: 'Copier',
+  viewCodeLoading: 'Lecture du code de la vue…',
+  viewCodeError: 'Code de la vue indisponible (droits ou connexion).',
+  viewCodeTruncated: 'Texte coupé par le serveur (trop long).',
   infoCount: 'Compter',
   infoCountViewHint:
     'Exécute la vue pour compter ses lignes : peut être très long.',
@@ -471,7 +524,7 @@ const EN: Record<LabelKey, string> = {
   catalogAbsent: 'Catalogue not loaded: it loads on first use.',
   catalogLoading: 'Catalogue loading…',
   catalogObjects:
-    'Schemas and tables loaded; columns of the opened schema loading…',
+    'Schemas, tables and views loaded; columns load in the background.',
   catalogReady: 'Catalogue up to date',
   catalogError: 'Catalogue loading error',
   catalogDetailsMenu: 'Catalogue status…',
@@ -506,6 +559,46 @@ const EN: Record<LabelKey, string> = {
   ticketRenewalFailed: 'Kerberos ticket cannot be renewed: sign in again',
   ticketSignIn: 'Sign in',
   retry: 'Retry',
+  loadFileMenu: 'Load a CSV file…',
+  loadFileHint:
+    'Loads a CSV file (optionally compressed) into a table of a writable schema',
+  loadSchema: 'Schema',
+  loadPickTitle: 'Choose the file to load (CSV, compressed CSV)',
+  loadTitle: 'Load a file',
+  loadAnalyzing: 'Analysing the file…',
+  loadRunning: 'Loading… (can be cancelled: nothing will be saved)',
+  loadDone: '{loaded} row(s) loaded, {rejected} rejected, into {table}.',
+  loadRejectedNote:
+    'Some rows were rejected (wrong type, extra or missing columns): check the types and the separator, or the file.',
+  loadConfirm:
+    'This load modifies the database: the file {file} ({size}) will be loaded into {table}. The SQL that will run is below.',
+  loadBack: 'Back',
+  loadConfirmButton: 'Confirm the load',
+  loadReview: 'Load…',
+  loadTarget: 'Target table',
+  loadModeCreate: 'New table',
+  loadModeAppend: 'Existing table (append the rows)',
+  loadTableName: 'Table name',
+  loadColumnName: 'Column name',
+  loadColumnType: 'Column type',
+  loadHeader: 'The first row is a header',
+  loadNull: 'NULL value',
+  loadRejectMax: 'Rejected rows tolerated',
+  loadRejectHint:
+    'Beyond this, the load fails and everything is rolled back; 0: the first error stops the load.',
+  loadMappingError:
+    'The file has {file} column(s), the table has {table}: columns are matched by position, so the counts must be equal.',
+  loadWarnRagged: 'Some rows do not have the same number of columns.',
+  loadWarnBom:
+    'BOM mark detected at the start of the file (ignored in the preview).',
+  loadWarnPartial: 'Types guessed from the start of the file only: check them.',
+  loadWarnEmpty: 'Empty column in the sample: text type by default',
+  loadWarnWide: 'Number too wide for a numeric type: text suggested',
+  loadDelimComma: 'Comma ( , )',
+  loadDelimSemicolon: 'Semicolon ( ; )',
+  loadDelimTab: 'Tab',
+  loadDelimPipe: 'Vertical bar ( | )',
+  loadDelimColon: 'Colon ( : )',
   errorDetails: 'Technical details',
   loadMore: 'Load more',
 
@@ -746,6 +839,13 @@ const EN: Record<LabelKey, string> = {
   infoCreated: 'Created on',
   infoRows: 'Available rows',
   infoEstimating: 'Counting…',
+  viewCode: 'Code',
+  viewCodeHide: 'Hide code',
+  viewCodeHint: 'Shows the query (DDL) that defines the view',
+  viewCodeCopy: 'Copy',
+  viewCodeLoading: 'Reading the view code…',
+  viewCodeError: 'View code unavailable (privileges or connection).',
+  viewCodeTruncated: 'Text cut by the server (too long).',
   infoCount: 'Count',
   infoCountViewHint:
     'Runs the view to count its rows: may take a very long time.',
@@ -874,11 +974,14 @@ const EN: Record<LabelKey, string> = {
   languageAuto: 'Auto (JupyterLab language)'
 };
 
-export type Language = 'fr' | 'en';
+export type Language = 'fr' | 'en' | 'de' | 'es' | 'it';
 
 const DICTIONARIES: Record<Language, Record<LabelKey, string>> = {
   fr: FR,
-  en: EN
+  en: EN,
+  de: DE,
+  es: ES,
+  it: IT
 };
 
 let current: Language = 'fr';
@@ -901,16 +1004,27 @@ export function onLanguageChange(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-/** Langue effective d'un reglage `auto | fr | en` : `auto` suit la langue de JupyterLab. */
+/** Langue effective d'un reglage `auto | fr | en | de | es | it` : `auto` suit la langue de JupyterLab. */
 export function resolveLanguage(
   setting: unknown,
   interfaceLanguage?: string | null
 ): Language {
-  if (setting === 'fr' || setting === 'en') {
+  if (
+    setting === 'fr' ||
+    setting === 'en' ||
+    setting === 'de' ||
+    setting === 'es' ||
+    setting === 'it'
+  ) {
     return setting;
   }
   const code = (interfaceLanguage ?? '').toLowerCase();
-  return code.startsWith('fr') ? 'fr' : 'en';
+  for (const lang of ['fr', 'de', 'es', 'it'] as const) {
+    if (code.startsWith(lang)) {
+      return lang;
+    }
+  }
+  return 'en';
 }
 
 /** Libelles de la langue active ; a lire a l'affichage (jamais a l'import d'un module). */
@@ -921,4 +1035,10 @@ export const labels: { readonly [K in LabelKey]: string } = new Proxy(
   }
 );
 
-export { EN as englishLabels, FR as frenchLabels };
+export {
+  DE as germanLabels,
+  EN as englishLabels,
+  ES as spanishLabels,
+  FR as frenchLabels,
+  IT as italianLabels
+};

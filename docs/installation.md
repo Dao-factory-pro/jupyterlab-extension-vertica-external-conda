@@ -166,6 +166,7 @@ dépasser) :
 | `VEXP_STATS_TIMEOUT_SECONDS` | 120 | timeout par défaut des statistiques |
 | `VEXP_SQL_DEFAULT_ROWS` | 1000 | lignes d'un résultat de l'éditeur SQL par défaut |
 | `VEXP_SQL_MAX_ROWS` | 100000 | plafond de lignes de l'éditeur SQL |
+| `VEXP_LOAD_MAX_BYTES` | 104857600 (100 Mo) | taille maximale d'un fichier chargé dans Vertica (lot 31) ; `VEXP_SQL_ALLOW_WRITE=0` interdit aussi ce chargement |
 | `VEXP_SQL_ALLOW_WRITE` | 1 | `0` interdit les requêtes de modification de l'éditeur SQL (lecture seule stricte) |
 | `kerberos_user_name` | — | login proposé dans la boîte d'authentification (nom exact, en minuscules) |
 | `KERBEROS_DEFAULT_REALM` | `default_realm` de `krb5.conf` | domaine ajouté au login |

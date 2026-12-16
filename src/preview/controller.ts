@@ -4,8 +4,10 @@ import {
   IExplorerApi,
   IObjectInfo,
   IPreviewResult,
+  IViewDefinition,
   toApiError
 } from '../api';
+import { quoteIdent } from '../quoting';
 import { TableState } from '../table/state';
 
 /** Plafond du nombre total de lignes affichees apres des « Lignes suivantes » (EXG-L6-13). */
@@ -57,6 +59,10 @@ export class PreviewController extends RunController {
   info: IObjectInfo | null = null;
   estimatedRows: number | null = null;
   infoStatus: 'idle' | 'loading' | 'done' = 'idle';
+  /** Code de la vue (D-137) : charge a la demande, par le bouton « Code » de la fiche. */
+  definition: IViewDefinition | null = null;
+  definitionStatus: 'idle' | 'loading' | 'done' | 'error' = 'idle';
+  definitionOpen = false;
   /** Comptage des lignes, lance a l'ouverture de la fiche (D-93). */
   estimateStatus: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   /** Lignes suivantes : chargement en cours, erreur du dernier paquet, fin des donnees. */
@@ -99,6 +105,56 @@ export class PreviewController extends RunController {
     this._emit();
     // Taille de la table : SELECT COUNT(*) lance automatiquement (D-93), sauf pour une vue.
     await this.estimate();
+  }
+
+  /** Affiche ou masque le code de la vue ; il n'est demande au serveur qu'a la premiere ouverture. */
+  async toggleDefinition(): Promise<void> {
+    this.definitionOpen = !this.definitionOpen;
+    this._emit();
+    const load = this._options.api.viewDefinition;
+    if (
+      !this.definitionOpen ||
+      this.definitionStatus === 'loading' ||
+      this.definitionStatus === 'done' ||
+      !load
+    ) {
+      return;
+    }
+    this.definitionStatus = 'loading';
+    this._emit();
+    const { connection, schema, object } = this._options.target;
+    try {
+      const result = await load.call(
+        this._options.api,
+        connection,
+        schema,
+        object
+      );
+      if (this._disposed) {
+        return;
+      }
+      this.definition = result;
+      this.definitionStatus = 'done';
+    } catch {
+      if (this._disposed) {
+        return;
+      }
+      this.definitionStatus = 'error';
+    }
+    this._emit();
+  }
+
+  /** DDL de la vue : `CREATE OR REPLACE VIEW schema.nom AS` suivi de la requete de la vue. */
+  definitionText(): string {
+    if (!this.definition) {
+      return '';
+    }
+    const { schema, object } = this._options.target;
+    const body = this.definition.definition.trim();
+    if (/^create\s/i.test(body)) {
+      return body;
+    }
+    return `CREATE OR REPLACE VIEW ${quoteIdent(schema)}.${quoteIdent(object)} AS\n${body}`;
   }
 
   /** Nombre de lignes de la table (SELECT COUNT(*), automatique, EXG-L6-11, D-93). */

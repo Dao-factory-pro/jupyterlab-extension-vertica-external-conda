@@ -34,6 +34,9 @@ import { confirmFullDialog } from './stats/StatsView';
 import { ObjectWidget, TabMode } from './object-tab';
 import { NAME_ACTIONS, NameAction, actionsFor } from './actions/names';
 import { capped } from './server-limits';
+import { FileDialog } from '@jupyterlab/filebrowser';
+import { loadFilter } from './load/form';
+import { openLoadDialog } from './load/dialog';
 import { PANEL_ID, VerticaPanel } from './panel';
 import { INodePath, TreeModel } from './tree/model';
 import { quoteIdent } from './quoting';
@@ -296,6 +299,37 @@ const plugin: JupyterFrontEndPlugin<void> = {
       selector: '.jp-VerticaExplorer-row[data-node-type="schema"]',
       rank: MENU_RANK['refresh-schema']
     });
+
+    // Chargement d'un fichier local (lot 31) : menu ⋯ uniquement ; la boite propose les schemas.
+    if (docManager) {
+      const manager = docManager;
+      model.loadFileControl = () => {
+        const schemas = model.loadTargetSchemas();
+        if (schemas.length === 0) {
+          return;
+        }
+        const connection = model.connection;
+        void (async () => {
+          const chosen = await FileDialog.getOpenFiles({
+            manager,
+            title: labels.loadPickTitle,
+            defaultPath: fileBrowser?.model.path ?? '',
+            filter: loadFilter
+          });
+          const file = chosen.button.accept ? chosen.value?.[0] : undefined;
+          if (!file) {
+            return;
+          }
+          openLoadDialog({
+            api: httpApi,
+            connection,
+            schemas,
+            path: file.path,
+            onLoaded: result => void model.refreshSchema(result.schema)
+          });
+        })();
+      };
+    }
 
     // Epingles (lot 3, EXG-L3-11) : menu contextuel et palette uniquement.
     const PIN_COMMAND = 'vertica-explorer:pin-schema';

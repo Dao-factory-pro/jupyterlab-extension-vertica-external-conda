@@ -46,6 +46,11 @@ SQL_INFO_TABLE = (
 SQL_INFO_VIEW = (
     "SELECT create_time FROM v_catalog.views WHERE table_schema = %s AND table_name = %s"
 )
+SQL_VIEW_DEFINITION = (
+    "SELECT view_definition FROM v_catalog.views WHERE table_schema = %s AND table_name = %s"
+)
+#: Taille maximale du texte d'une vue rendue au navigateur (caracteres).
+MAX_VIEW_DEFINITION = 200_000
 
 # --- Chargement du cache (v_catalog uniquement) -----------------------------------------
 # Droits de l'utilisateur sur chaque schema (E-06, D-115, D-116), lus dans la meme requete :
@@ -543,6 +548,22 @@ class Catalog:
             "kind": genre,
             "temporary": temporary,
             "createdAt": None if created is None else str(created),
+        }
+
+    # -- code d'une vue (D-137) ---------------------------------------------------------
+    async def view_definition(self, connection: str, schema: str, name: str) -> dict[str, Any]:
+        """Requete qui definit une vue (``v_catalog.views.view_definition``), lecture seule."""
+        entry = await self._objects_ready(connection)
+        genre = entry.kinds.get((schema, name))
+        if genre is None:
+            raise _not_found("Objet", f"{schema}.{name}")
+        if genre != "view":
+            raise ExplorerError("INVALID_REQUEST", "Cet objet n'est pas une vue.", "")
+        rows = await self._query(connection, SQL_VIEW_DEFINITION, (schema, name), 1)
+        text = str(rows[0][0]) if rows and rows[0][0] is not None else ""
+        return {
+            "definition": text[:MAX_VIEW_DEFINITION],
+            "truncated": len(text) > MAX_VIEW_DEFINITION,
         }
 
     # -- SELECT -------------------------------------------------------------------------

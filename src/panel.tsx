@@ -180,6 +180,18 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
                 disabled: !hasConnection,
                 onSelect: () => void model.reconnect(null)
               },
+              ...(model.loadFileControl
+                ? [
+                    {
+                      label: labels.loadFileMenu,
+                      title: labels.loadFileHint,
+                      disabled:
+                        !hasConnection ||
+                        model.loadTargetSchemas().length === 0,
+                      onSelect: () => model.loadFileControl?.()
+                    }
+                  ]
+                : []),
               ...(model.languageControl
                 ? [
                     {
@@ -188,7 +200,10 @@ function Explorer(props: { model: TreeModel }): JSX.Element {
                         [
                           ['auto', labels.languageAuto],
                           ['fr', 'Français'],
-                          ['en', 'English']
+                          ['en', 'English'],
+                          ['de', 'Deutsch'],
+                          ['es', 'Español'],
+                          ['it', 'Italiano']
                         ] as const
                       ).map(([value, label]) => ({
                         label,
@@ -372,9 +387,10 @@ function CatalogLine(props: { model: TreeModel }): JSX.Element {
       full = labels.catalogLoading;
       tone = 'busy';
     } else if (status.status === 'objects') {
-      icon = '⟳';
+      // Schemas, tables et vues sont charges : seules les colonnes arrivent en arriere-plan.
+      // Ce n'est pas un « chargement en cours » du catalogue (D-137).
+      icon = '◐';
       full = labels.catalogObjects;
-      tone = 'busy';
     } else {
       icon = '✓';
       full = labels.catalogReady;

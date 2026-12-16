@@ -17,6 +17,7 @@ dependencies:
   - pytest-asyncio               # tests backend
   - ruff                         # qualité Python
   - mypy                         # qualité Python
+  - zstandard                    # lot 31 : lecture des fichiers .zst (aperçu et types)
   - pre-commit                   # qualité
   - conda-build =25.11.1         # build : paquet conda de l'extension (make package)
   - conda =26.9.4               # build : requis par conda-build (la recette appelle conda)

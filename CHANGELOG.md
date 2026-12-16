@@ -3,6 +3,16 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.9.0 — 2026-12-16
+
+### Ajouté
+- **Chargement de fichiers CSV** (lot 31, D-137) rétabli, formats compressés `gz`, `bz2`, `zst` inclus, sans Parquet : uniquement depuis le menu ⋯ (« Charger un fichier CSV… ») ; la boîte propose les schémas en écriture (épinglés d'abord) et le nom de la table.
+- **Code d'une vue** (lot 34, D-137) : bouton « Code » dans l'aperçu d'une vue (définition, copie).
+- **Langues** (lot 34, D-138) : allemand, espagnol et italien ; messages du serveur en anglais pour ces langues.
+
+### Corrigé
+- **Statut du catalogue** (D-137) : schémas, tables et vues chargés, colonnes en cours : icône ◐ fixe au lieu d'un chargement sans fin.
+
 ## 0.8.4 — 2026-12-15
 
 ### Modifié

@@ -4,11 +4,14 @@ import { getHealth } from '../api';
 import {
   englishLabels,
   frenchLabels,
+  germanLabels,
   getLanguage,
+  italianLabels,
   labels,
   onLanguageChange,
   resolveLanguage,
-  setLanguage
+  setLanguage,
+  spanishLabels
 } from '../labels';
 import { computeCompletions } from '../sql/completion';
 import { METRIC_COLUMNS } from '../stats/format';
@@ -60,12 +63,64 @@ describe('CA-L0-08 libellés français et anglais', () => {
   });
 });
 
+describe('D-138 allemand, espagnol, italien', () => {
+  const others = [germanLabels, spanishLabels, italianLabels];
+  it('mêmes clés, mêmes marqueurs {x}, aucun libellé vide', () => {
+    for (const dict of others) {
+      expect(Object.keys(dict).sort()).toEqual(
+        Object.keys(frenchLabels).sort()
+      );
+      for (const key of Object.keys(frenchLabels) as (keyof typeof dict)[]) {
+        expect(dict[key].trim()).not.toBe('');
+        const marks = (t: string) => (t.match(/\{\w+\}/g) ?? []).sort();
+        expect(marks(dict[key])).toEqual(marks(englishLabels[key]));
+      }
+    }
+  });
+  it('les aides ont la même structure que l’anglais', () => {
+    for (const dict of others) {
+      for (const key of [
+        'helpPanelBody',
+        'helpPreviewBody',
+        'helpStatsBody',
+        'helpSqlBody'
+      ] as const) {
+        const shape = (t: string) =>
+          t
+            .split('\n')
+            .map(l =>
+              l.startsWith('## ') ? '##' : l.startsWith('! ') ? '!' : '*'
+            );
+        expect(shape(dict[key])).toEqual(shape(englishLabels[key]));
+        for (const line of dict[key].split('\n')) {
+          if (!line.startsWith('## ')) {
+            expect(line).toMatch(/\*\*[^*]+\*\*/);
+          }
+        }
+      }
+    }
+  });
+  it('changer de langue bascule les libellés', () => {
+    setLanguage('de');
+    expect(labels.refresh).toBe('Aktualisieren');
+    setLanguage('es');
+    expect(labels.refresh).toBe('Actualizar');
+    setLanguage('it');
+    expect(labels.refresh).toBe('Aggiorna');
+    setLanguage('fr');
+  });
+});
+
 describe('CA-L0-09 choix et changement de langue', () => {
   it('auto suit la langue de JupyterLab ; fr et en sont forcés', () => {
     expect(resolveLanguage('auto', 'fr_FR')).toBe('fr');
     expect(resolveLanguage('auto', 'fr')).toBe('fr');
     expect(resolveLanguage('auto', 'en')).toBe('en');
-    expect(resolveLanguage('auto', 'de_DE')).toBe('en');
+    expect(resolveLanguage('auto', 'de_DE')).toBe('de');
+    expect(resolveLanguage('auto', 'es')).toBe('es');
+    expect(resolveLanguage('auto', 'it_IT')).toBe('it');
+    expect(resolveLanguage('auto', 'pt_BR')).toBe('en');
+    expect(resolveLanguage('it', 'fr')).toBe('it');
     expect(resolveLanguage('auto', undefined)).toBe('en');
     expect(resolveLanguage(undefined, 'fr_FR')).toBe('fr');
     expect(resolveLanguage('en', 'fr_FR')).toBe('en');

@@ -21,6 +21,7 @@ async def test_CA_L0_04_health_authentifie(jp_fetch):
         "previewMaxRows": 100_000,
         "sqlMaxRows": 100_000,
         "statsMaxSampleRows": 10_000_000,
+        "loadMaxBytes": 100 * 1024 * 1024,
     }
 
 

@@ -334,6 +334,35 @@ describe('CA-L6-12 fiche de l’objet', () => {
     expect(broken.estimateStatus).toBe('error');
     expect(formatRowCount(broken.estimatedRows)).toBe('—');
   });
+
+  it('D-137 : le code d’une vue se charge à la demande et se complète en CREATE OR REPLACE VIEW', async () => {
+    const calls: string[] = [];
+    const ctl = withInfo(
+      async () => ({ kind: 'view', temporary: false, createdAt: null }),
+      async () => null
+    );
+    (
+      ctl as unknown as { _options: { api: Record<string, unknown> } }
+    )._options.api.viewDefinition = async (
+      _c: string,
+      schema: string,
+      object: string
+    ) => {
+      calls.push(`${schema}.${object}`);
+      return { definition: 'SELECT 1 AS a', truncated: false };
+    };
+    await ctl.loadInfo();
+    expect(calls).toEqual([]); // rien tant que le bouton n'est pas cliqué
+    await ctl.toggleDefinition();
+    expect(ctl.definitionStatus).toBe('done');
+    expect(ctl.definitionText()).toMatch(
+      /^CREATE OR REPLACE VIEW .+ AS\nSELECT 1 AS a$/
+    );
+    await ctl.toggleDefinition(); // masquer
+    await ctl.toggleDefinition(); // rouvrir : pas de nouvel appel
+    expect(calls).toHaveLength(1);
+    expect(ctl.definitionOpen).toBe(true);
+  });
 });
 
 describe('CA-L6-16 lignes suivantes', () => {

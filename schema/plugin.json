@@ -89,11 +89,14 @@
     "language": {
       "type": "string",
       "title": "Langue de l'interface / Interface language",
-      "description": "auto : langue de JupyterLab (français ou anglais). / auto: JupyterLab language (French or English).",
+      "description": "auto : langue de JupyterLab (français, anglais, allemand, espagnol ou italien ; anglais par défaut). / auto: JupyterLab language (French, English, German, Spanish or Italian; English by default).",
       "oneOf": [
         { "const": "auto", "title": "Auto" },
         { "const": "fr", "title": "Français" },
-        { "const": "en", "title": "English" }
+        { "const": "en", "title": "English" },
+        { "const": "de", "title": "Deutsch" },
+        { "const": "es", "title": "Español" },
+        { "const": "it", "title": "Italiano" }
       ],
       "default": "auto"
     },

@@ -43,6 +43,19 @@ function ObjectCard(props: { controller: PreviewController }): JSX.Element {
           >
             {formatObjectType(info)}
           </span>
+          {info?.kind === 'view' && (
+            <button
+              type="button"
+              className="jp-mod-styled jp-VerticaExplorer-btn"
+              title={labels.viewCodeHint}
+              aria-expanded={controller.definitionOpen}
+              onClick={() => void controller.toggleDefinition()}
+            >
+              {controller.definitionOpen
+                ? labels.viewCodeHide
+                : labels.viewCode}
+            </button>
+          )}
           {item(labels.infoCreated, formatCreated(info?.createdAt))}
           {item(
             labels.infoRows,
@@ -62,6 +75,52 @@ function ObjectCard(props: { controller: PreviewController }): JSX.Element {
               formatRowCount(controller.estimatedRows)
             )
           )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Code (DDL) de la vue, sous la fiche, a la demande (D-137). */
+function ViewCode(props: {
+  controller: PreviewController;
+}): JSX.Element | null {
+  const { controller } = props;
+  if (!controller.definitionOpen || controller.info?.kind !== 'view') {
+    return null;
+  }
+  const text = controller.definitionText();
+  return (
+    <div
+      className="jp-VerticaExplorer-viewCode"
+      role="region"
+      aria-label={labels.viewCode}
+    >
+      {controller.definitionStatus === 'loading' && (
+        <div role="status">{labels.viewCodeLoading}</div>
+      )}
+      {controller.definitionStatus === 'error' && (
+        <div className="jp-VerticaExplorer-fieldError" role="alert">
+          {labels.viewCodeError}
+        </div>
+      )}
+      {controller.definitionStatus === 'done' && (
+        <>
+          <div className="jp-VerticaExplorer-viewCodeBar">
+            <button
+              type="button"
+              className="jp-mod-styled jp-VerticaExplorer-btn"
+              onClick={() => void navigator.clipboard?.writeText(text)}
+            >
+              {labels.viewCodeCopy}
+            </button>
+            {controller.definition?.truncated && (
+              <span className="jp-VerticaExplorer-secondary">
+                {labels.viewCodeTruncated}
+              </span>
+            )}
+          </div>
+          <pre className="jp-VerticaExplorer-viewCodeText">{text}</pre>
         </>
       )}
     </div>
@@ -161,6 +220,7 @@ export function PreviewView(props: {
         </span>
       </div>
       <ObjectCard controller={controller} />
+      <ViewCode controller={controller} />
       {invalid !== null && (
         <div className="jp-VerticaExplorer-fieldError" role="alert">
           {`${labels.previewRowsInvalid} ${invalid}.`}

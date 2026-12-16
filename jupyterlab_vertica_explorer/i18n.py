@@ -14,6 +14,7 @@ from collections.abc import Callable
 from .causes import MESSAGES_EN, MESSAGES_FR, translate_reasons
 
 LANGUAGE_HEADER = "X-Vexp-Language"
+NON_FRENCH_LANGUAGES = frozenset({"en", "de", "es", "it"})
 
 _Template = str | Callable[[re.Match[str]], str]
 
@@ -34,6 +35,7 @@ _RAW_RULES: list[tuple[str, _Template]] = [
         r"^(Schéma|Objet) introuvable : (.*)$",
         lambda m: f"{'Schema' if m.group(1) == 'Schéma' else 'Object'} not found: {m.group(2)}",
     ),
+    (r"^Cet objet n'est pas une vue\.$", "This object is not a view."),
     (r"^offset doit être positif ou nul\.$", "offset must be zero or positive."),
     (r"^limit doit être au moins 1\.$", "limit must be at least 1."),
     (r"^limit ne peut dépasser (.*)\.$", r"limit cannot exceed \1."),
@@ -137,6 +139,53 @@ _RAW_RULES: list[tuple[str, _Template]] = [
         "Modification queries are disabled (VEXP_SQL_ALLOW_WRITE=0).",
     ),
     (
+        r"^Format de fichier non pris en charge "
+        r"\(CSV, CSV compressé en gz, bz2 ou zst\)\.$",
+        "Unsupported file format (CSV, gz, bz2 or zst compressed CSV).",
+    ),
+    (r"^Fichier introuvable\.$", "File not found."),
+    (
+        r"^Fichier trop gros : (.*) octets \(maximum : (.*)\)\.$",
+        r"File too large: \1 bytes (maximum: \2).",
+    ),
+    (
+        r"^Fichier illisible ou compressé de façon invalide\.$",
+        "File unreadable or invalidly compressed.",
+    ),
+    (r"^Le fichier n'est pas encodé en UTF-8\.$", "The file is not UTF-8 encoded."),
+    (r"^Le fichier est vide\.$", "The file is empty."),
+    (r"^Fichier CSV illisible\.$", "Unreadable CSV file."),
+    (r"^Trop de colonnes : (.*)\.$", r"Too many columns: \1."),
+    (r"^Guillemet invalide\.$", "Invalid quote character."),
+    (r"^Séparateur invalide\.$", "Invalid separator."),
+    (r"^Caractère nul interdit\.$", "Null character not allowed."),
+    (r"^Liste de colonnes invalide\.$", "Invalid column list."),
+    (r"^Type de colonne non autorisé\.$", "Column type not allowed."),
+    (r"^(\w+) doit être vrai ou faux\.$", r"\1 must be true or false."),
+    (r"^mode doit valoir create ou append\.$", "mode must be create or append."),
+    (r"^schema et table requis\.$", "schema and table are required."),
+    (r"^Options de fichier invalides\.$", "Invalid file options."),
+    (r"^Valeur NULL invalide\.$", "Invalid NULL value."),
+    (r"^rejectMax invalide\.$", "Invalid rejectMax."),
+    (
+        r"^Le chargement de fichiers est désactivé \(VEXP_SQL_ALLOW_WRITE=0\)\.$",
+        "File loading is disabled (VEXP_SQL_ALLOW_WRITE=0).",
+    ),
+    (
+        r"^Ce chargement modifie la base : confirmation requise\.$",
+        "This load modifies the database: confirmation required.",
+    ),
+    (
+        r"^Un chargement exige la session d'écriture\.$",
+        "A load requires the write session.",
+    ),
+    (r"^Champ path manquant ou invalide\.$", "Missing or invalid path field."),
+    (r"^Chemin de fichier refusé\.$", "File path refused."),
+    (
+        r"^Jupyter ne donne pas accès aux fichiers du disque local\.$",
+        "Jupyter does not give access to local disk files.",
+    ),
+    (
         r"^Cette requête modifie la base : confirmation requise\.$",
         "This query modifies the database: confirmation required.",
     ),
@@ -185,8 +234,12 @@ _RULES = [(re.compile(p, re.S), t) for p, t in _RAW_RULES]
 
 
 def translate(message: str, language: str | None) -> str:
-    """Message en anglais si ``language`` vaut ``en`` et qu'il est connu, sinon inchange."""
-    if language != "en":
+    """Message en anglais pour une langue non francaise, si la traduction est connue.
+
+    Les messages du serveur n'existent qu'en francais et en anglais : l'allemand, l'espagnol et
+    l'italien (D-138) retombent sur l'anglais, qui reste plus lisible que le francais.
+    """
+    if language not in NON_FRENCH_LANGUAGES:
         return message
     for pattern, template in _RULES:
         match = pattern.match(message)

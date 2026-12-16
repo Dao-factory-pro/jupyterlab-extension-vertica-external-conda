@@ -35,7 +35,7 @@ describe('lot 33 : panneau', () => {
   it('CA-L33-04 : la ligne du catalogue est courte (mot, icône, heure) avec le texte complet au survol', () => {
     const src = read('src', 'panel.tsx');
     expect(src).toContain('labels.catalogShort');
-    for (const icon of ["'✓'", "'⟳'", "'○'", "'⚠'"]) {
+    for (const icon of ["'✓'", "'⟳'", "'○'", "'⚠'", "'◐'"]) {
       expect(src).toContain(`icon = ${icon}`);
     }
     expect(src).toContain('aria-label={full}');

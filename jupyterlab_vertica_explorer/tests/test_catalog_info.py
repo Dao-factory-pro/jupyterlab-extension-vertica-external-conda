@@ -80,3 +80,26 @@ async def test_CA_L2_18_api(jp_fetch, api):
         with pytest.raises(HTTPClientError) as exc:
             await get(jp_fetch, **params)
         assert exc.value.code == code, params
+
+
+def responder_vue(sql, params):
+    if sql == catalog.SQL_VIEW_DEFINITION:
+        return [("SELECT a FROM s.t",)]
+    raise AssertionError(sql)
+
+
+async def test_D137_code_d_une_vue():
+    cat, ex = make_catalog(responder_vue, catalogue=DONNEES)
+    out = await cat.view_definition("c", "s", "v")
+    assert out == {"definition": "SELECT a FROM s.t", "truncated": False}
+    assert ex.calls[-1][1] == ("s", "v")  # paramètres liés, jamais concaténés
+
+
+async def test_D137_code_refuse_pour_une_table_et_un_objet_inconnu():
+    cat, _ = make_catalog(responder_vue, catalogue=DONNEES)
+    with pytest.raises(ExplorerError) as exc:
+        await cat.view_definition("c", "s", "t")
+    assert exc.value.code == "INVALID_REQUEST"
+    with pytest.raises(ExplorerError) as exc2:
+        await cat.view_definition("c", "s", "absent")
+    assert exc2.value.code == "OBJECT_NOT_FOUND"

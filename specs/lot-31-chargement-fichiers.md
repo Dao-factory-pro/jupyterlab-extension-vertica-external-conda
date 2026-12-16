@@ -1,6 +1,6 @@
 # Lot 31 — Charger un fichier local dans Vertica
 
-- **Statut** : abandonné — retiré de l'extension (D-131) ; fiche conservée comme point de départ d'un autre périmètre (E-08)
+- **Statut** : livré (rétabli par D-137) ; à valider (B67)
 - **MVP** : non
 - **Dépend de** : lot 1 (exécution bornée et annulable), lot 8 (écriture confirmée), lot 9 (sélecteur de fichiers), lot 25 (schémas en écriture)
 - **Règles transverses applicables** : RT-02 (exception documentée D-126), RT-03, RT-05, RT-07
@@ -14,9 +14,7 @@ exigée de toute écriture. VerticaPy n'est ni appelé ni requis ; l'extension s
 
 ## Exigences
 
-- **EXG-L31-01** — Menu contextuel d'un schéma **en écriture** (crayon ✎) : « Charger un fichier… ». Le sélecteur de fichiers de JupyterLab ne propose que
-  `.csv`, `.tsv`, `.txt`, `.psv` (compressés `.gz`, `.bz2` ou `.zst` ou non) ; le Parquet n'est pas pris en charge (voir `docs/questions-ouvertes.md`, E-08). Le serveur lit le fichier sur son disque ; le chemin est relatif à
-  la racine de Jupyter : un chemin hors de la racine (y compris par lien symbolique) ou masqué est refusé.
+- **EXG-L31-01** — Entrée **uniquement** par le menu « ⋯ » du panneau : « Charger un fichier CSV… » (plus de commande dans le menu contextuel ni la palette). Le sélecteur de fichiers de JupyterLab ne propose que les CSV (`csv`, `tsv`, `txt`, `psv`, compressés `gz`, `bz2`, `zst` ou non), puis la boîte propose la **liste des schémas où l'on peut écrire** — les schémas **épinglés d'abord**, puis les autres — et le **nom de la table** (suggéré d'après le fichier ; table nouvelle ou existante). Entrée grisée sans connexion ou sans schéma en écriture (D-137). Le serveur lit le fichier sur son disque ; le chemin est relatif à la racine de Jupyter : un chemin hors de la racine (y compris par lien symbolique) ou masqué est refusé. Le Parquet n'est pas pris en charge (E-08).
 - **EXG-L31-02** — Formats : CSV, CSV compressé `gz`, `bz2` ou `zst`. **Pas de Parquet** : sans bibliothèque (pyarrow, DuckDB…) ni aperçu ni types possibles ; un `.parquet` est refusé.
 - **EXG-L31-03** — Taille : un fichier de plus de `VEXP_LOAD_MAX_BYTES` (100 Mo par défaut, annoncé par `/health`) est refusé, avant toute lecture
   ou requête.
@@ -48,4 +46,4 @@ exigée de toute écriture. VerticaPy n'est ni appelé ni requis ; l'extension s
 
 ## Définition de terminé
 
-`make check` vert ; B64 à valider à la main sur un vrai Vertica (COPY en flux, guillemets doublés, CRLF).
+`make check` vert ; B67 à valider à la main sur un vrai Vertica (COPY en flux, guillemets doublés, CRLF).

@@ -181,6 +181,8 @@ FORBIDDEN = re.compile(
 def test_CA_L6_11_aucun_chemin_ne_construit_autre_chose_qu_un_select():
     """CA-L6-11 : analyse des litteraux SQL des modules et du SQL d'apercu genere."""
     for fichier in PKG.glob("*.py"):
+        if fichier.name == "loadfile.py":
+            continue  # seule exception : CREATE TABLE et COPY du lot 31 (D-126), testes a part
         tree = ast.parse(fichier.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             if isinstance(node, ast.Constant) and isinstance(node.value, str):

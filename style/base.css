@@ -1219,3 +1219,92 @@ button.jp-VerticaExplorer-runBtn.jp-mod-styled:hover:not(:disabled) {
   outline: 1px solid var(--jp-brand-color1);
   outline-offset: 2px;
 }
+
+/* Chargement d'un fichier local (lot 31). */
+.jp-VerticaExplorer-loadDialogHost .jp-Dialog-content {
+  width: 640px;
+  max-width: 92vw;
+}
+
+.jp-VerticaExplorer-loadOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  margin: 8px 0;
+}
+
+.jp-VerticaExplorer-loadPreview {
+  max-height: 180px;
+  margin: 8px 0;
+  overflow: auto;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-loadPreview th,
+.jp-VerticaExplorer-loadPreview td {
+  padding: 2px 8px;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.jp-VerticaExplorer-loadTarget {
+  margin: 8px 0;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+}
+
+.jp-VerticaExplorer-loadColumns {
+  max-height: 180px;
+  margin: 8px 0;
+  overflow-y: auto;
+}
+
+.jp-VerticaExplorer-loadColumn {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.jp-VerticaExplorer-loadWarnings {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--jp-warn-color1);
+  font-size: var(--jp-ui-font-size0);
+}
+
+.jp-VerticaExplorer-loadSql {
+  max-height: 260px;
+  margin: 8px 0;
+  padding: 8px;
+  overflow: auto;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  white-space: pre;
+}
+
+/* Code (DDL) d'une vue, sous la fiche de l'apercu (D-137). */
+.jp-VerticaExplorer-viewCode {
+  margin: 4px 8px;
+  border: var(--jp-border-width) solid var(--jp-border-color2);
+  border-radius: 3px;
+}
+
+.jp-VerticaExplorer-viewCodeBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+}
+
+.jp-VerticaExplorer-viewCodeText {
+  max-height: 260px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  font-family: var(--jp-code-font-family);
+  font-size: var(--jp-code-font-size);
+  background: var(--jp-layout-color2);
+  white-space: pre;
+}
