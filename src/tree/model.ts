@@ -1385,6 +1385,11 @@ export class TreeModel extends Observable {
     if (!schema) {
       return;
     }
+    // Un schema hors du perimetre choisi serait invisible : retour a « tous ».
+    const ctx = this.contextSchemas();
+    if (ctx !== null && !ctx.includes(item.schema)) {
+      this.setPerimeter('all');
+    }
     this.clearSearch();
     schema.expanded = true;
     if (schema.status === 'idle') {
@@ -1405,9 +1410,14 @@ export class TreeModel extends Observable {
       }
     }
     this.selectedId = target;
+    this.selectedIds = [target];
     this._trackCurrent(target);
+    this.revealTick += 1;
     this._emit();
   }
+
+  /** Incremente a chaque `reveal` : l'arbre fait defiler la ligne selectionnee a l'ecran. */
+  revealTick = 0;
 
   // ------------------------------------------------------------------ vue aplatie
   /** Le noeud correspond-il au texte selon la portee cochee ? (EXG-L3-05) */

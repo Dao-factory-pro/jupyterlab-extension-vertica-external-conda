@@ -3,6 +3,11 @@
 Les notes de chaque release GitHub reprennent la section de la version publiée
 (voir `RELEASE.md`). Format : `## X.Y.Z — date`.
 
+## 0.9.1 — 2026-12-16
+
+### Corrigé
+- **Recherche** (D-139) : un clic sur un résultat de la liste déroulante efface le filtre, déplie l'arbre et place la sélection sur l'élément, visible à l'écran ; un schéma exclu par le périmètre « Filtrer sur » ramène le périmètre à « Tout ».
+
 ## 0.9.0 — 2026-12-16
 
 ### Ajouté

@@ -309,6 +309,20 @@ describe('CA-L3-05 recherche', () => {
     expect(model.filterText).toBe('');
     expect(model.nodes.get('s:public')!.expanded).toBe(true);
     expect(labelsOf(model)).toContain('clients');
+    expect(model.revealTick).toBe(1);
+    expect(model.selectedIds).toEqual(['o:public:table:clients']);
+  });
+
+  it('D-139 : un résultat hors du périmètre choisi ramène le périmètre à « tous »', async () => {
+    const { model } = make();
+    await model.setConnection('prod');
+    model.pinned = ['analytics'];
+    model.setPerimeter('pinned');
+    expect(model.perimeter).toBe('pinned');
+    await model.reveal({ schema: 'public', name: 'clients', kind: 'table' });
+    expect(model.perimeter).toBe('all');
+    expect(model.selectedId).toBe('o:public:table:clients');
+    expect(labelsOf(model)).toContain('clients');
   });
 
   it('moins de 2 caractères : pas de recherche globale', async () => {

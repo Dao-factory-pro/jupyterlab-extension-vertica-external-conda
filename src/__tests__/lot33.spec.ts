@@ -42,3 +42,11 @@ describe('lot 33 : panneau', () => {
     expect(src).not.toContain('`${labels.catalogReady} · ${when}`');
   });
 });
+
+describe('D-139 : clic sur un résultat de recherche', () => {
+  it("l'arbre fait défiler la ligne sélectionnée à l'écran", () => {
+    const src = read('src', 'tree', 'TreeView.tsx');
+    expect(src).toContain('[model.revealTick]');
+    expect(src).toContain('scrollIntoView');
+  });
+});

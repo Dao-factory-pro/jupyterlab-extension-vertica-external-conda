@@ -186,6 +186,28 @@ export function TreeView(props: { model: TreeModel }): JSX.Element {
     }
   }, [selected, model.version, range.start, range.end]);
 
+  // Apres un clic sur un resultat de recherche : amene la ligne selectionnee a l'ecran.
+  React.useEffect(() => {
+    const root = rootRef.current;
+    if (!root || model.revealTick === 0 || !selected) {
+      return;
+    }
+    const index = visible.findIndex(v => v.node.id === selected);
+    if (index < 0) {
+      return;
+    }
+    if (windowed) {
+      let top = 0;
+      for (let i = 0; i < index; i++) {
+        top += heights[i];
+      }
+      root.scrollTop = Math.max(0, top - root.clientHeight / 2);
+    }
+    root
+      .querySelector<HTMLElement>(`[data-node-id="${CSS.escape(selected)}"]`)
+      ?.scrollIntoView?.({ block: 'center' });
+  }, [model.revealTick]);
+
   const onKeyDown = (event: React.KeyboardEvent): void => {
     if (event.target instanceof HTMLButtonElement) {
       return;
